@@ -24,12 +24,13 @@ Use these requirements when reviewing changes.
 
 ## GitHub Actions
 
-GitHub Actions is a separate trust boundary. Assume contributors can control
-pull request content and any comments or issue text they can submit. Authorize
-the actor and verify the source revision before a job can access secrets,
-write to a repository, or publish a release. Use scoped, step-local
-credentials and reviewed action versions pinned to commit SHAs. Treat PR and
-issue content as data when passing it to shells or AI tools.
+When reviewing GitHub Actions changes, assume contributors can control pull
+request content and any comments or issue text they submit. Authorize the
+actor and verify the source revision before a job can access secrets, write
+to a repository, or publish a release. Use scoped, step-local credentials
+and pin reviewed actions to full commit SHAs. Check existing action
+references when reviewing a workflow for compliance with this requirement.
+Treat PR and issue content as data when passing it to shells or AI tools.
 
 ## Assumptions
 
