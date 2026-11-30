@@ -157,6 +157,8 @@ resolved environment.
 1. Place your data files in the appropriate directories:
    - **Raw Data**: `data/raw/Data_Summary.xlsx`
      `data/raw/Hydrograph_Seatek_Data.xlsx`
+     - Each `data/processed/RM_*.xlsx` river mile must have a row here with
+       numeric `River_Mile` and `Y_Offset`; processing fails without a valid offset.
 
    - **Processed Data**: `data/processed/RM_*.xlsx`
 
