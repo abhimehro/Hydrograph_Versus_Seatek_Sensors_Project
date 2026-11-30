@@ -159,6 +159,8 @@ resolved environment.
      `data/raw/Hydrograph_Seatek_Data.xlsx`
 
    - **Processed Data**: `data/processed/RM_*.xlsx`
+     Every `RM_*.xlsx` file must load. If any file fails, the processor logs
+     each failure and exits non-zero without generating charts.
 
 2. Run the processing script:
 
