@@ -528,18 +528,23 @@ class SeatekDataProcessor:
             if not rm_files:
                 raise FileNotFoundError("No valid river mile files found")
 
-            failures: Dict[str, str] = {}
-            for file_path in rm_files:
-                try:
-                    self._load_river_mile_file(file_path)
-                except Exception as e:
-                    logger.error(f"Error loading {file_path.name}: {str(e)}")
-                    failures[file_path.name] = str(e)
+            failures = self._load_river_mile_files(rm_files)
             if failures:
                 raise RiverMileLoadError(failures, len(rm_files))
         except Exception as e:
             logger.error(f"Error loading data: {str(e)}")
             raise
+
+    def _load_river_mile_files(self, rm_files: List[Path]) -> Dict[str, str]:
+        """Load each river mile file, returning ``{file_name: error}`` for failures."""
+        failures: Dict[str, str] = {}
+        for file_path in rm_files:
+            try:
+                self._load_river_mile_file(file_path)
+            except Exception as e:
+                logger.error(f"Error loading {file_path.name}: {str(e)}")
+                failures[file_path.name] = str(e)
+        return failures
 
     def _load_river_mile_file(self, file_path: Path) -> None:
         """Load one river mile file into ``river_mile_data``."""
