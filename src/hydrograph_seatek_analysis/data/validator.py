@@ -292,6 +292,24 @@ class DataValidator:
 
         return results
 
+    @staticmethod
+    def _entry_is_valid(entry: Dict[str, Any]) -> bool:
+        """Return True if a sheet/file result has its required columns and no error."""
+        return "error" not in entry and entry.get("required_columns_present") is True
+
+    def _compute_overall_valid(self, results: Dict[str, Any]) -> bool:
+        """Derive the overall verdict from the detailed validation results."""
+        summary, hydro = results["summary"], results["hydrograph"]
+        processed, consistency = results["processed"], results["river_mile_consistency"]
+        if summary is None or hydro is None or not processed:
+            return False
+        checks = (
+            all(map(self._entry_is_valid, hydro.get("sheets", []))),
+            all(map(self._entry_is_valid, processed)),
+            bool(consistency and consistency["all_summary_rms_processed"]),
+        )
+        return all(checks)
+
     def run_validation(self) -> Dict[str, Any]:
         """
         Run full validation on all data files.
@@ -327,14 +345,11 @@ class DataValidator:
                 "extra_processed_rms": list(extra_rms),
             }
 
-        return {
+        results: Dict[str, Any] = {
             "summary": summary_validation,
             "hydrograph": hydro_validation,
             "processed": processed_validation,
             "river_mile_consistency": river_mile_consistency,
-            "overall_valid": (
-                summary_validation is not None
-                and hydro_validation is not None
-                and len(processed_validation) > 0
-            ),
         }
+        results["overall_valid"] = self._compute_overall_valid(results)
+        return results

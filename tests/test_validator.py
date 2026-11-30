@@ -238,8 +238,13 @@ def test_validate_processed_files_missing_columns(mock_read_excel, mock_is_symli
 def test_run_validation_success(mock_processed, mock_hydro, mock_summary):
     """Test run_validation when all files are valid and consistent."""
     mock_summary.return_value = {"river_miles": [54.0, 53.0]}
-    mock_hydro.return_value = {"mock_key": "mock_value"}
-    mock_processed.return_value = [{"river_mile": 54.0}, {"river_mile": 53.0}]
+    mock_hydro.return_value = {
+        "sheets": [{"name": "RM_54.0", "required_columns_present": True}]
+    }
+    mock_processed.return_value = [
+        {"river_mile": 54.0, "required_columns_present": True},
+        {"river_mile": 53.0, "required_columns_present": True},
+    ]
 
     config = Config()
     validator = DataValidator(config)
@@ -260,20 +265,108 @@ def test_run_validation_success(mock_processed, mock_hydro, mock_summary):
 @mock.patch.object(DataValidator, "validate_hydro_file")
 @mock.patch.object(DataValidator, "validate_processed_files")
 def test_run_validation_inconsistent(mock_processed, mock_hydro, mock_summary):
-    """Test run_validation when files are valid but river miles are inconsistent."""
+    """Test run_validation when required summary river miles are missing."""
     mock_summary.return_value = {"river_miles": [54.0, 53.0]}
-    mock_hydro.return_value = {"mock_key": "mock_value"}
-    mock_processed.return_value = [{"river_mile": 54.0}, {"river_mile": 55.0}]
+    mock_hydro.return_value = {
+        "sheets": [{"name": "RM_54.0", "required_columns_present": True}]
+    }
+    mock_processed.return_value = [
+        {"river_mile": 54.0, "required_columns_present": True},
+        {"river_mile": 55.0, "required_columns_present": True},
+    ]
 
     config = Config()
     validator = DataValidator(config)
 
     result = validator.run_validation()
 
-    assert result["overall_valid"] is True
+    assert result["overall_valid"] is False
     assert result["river_mile_consistency"]["all_summary_rms_processed"] is False
     assert set(result["river_mile_consistency"]["missing_processed_rms"]) == {53.0}
     assert set(result["river_mile_consistency"]["extra_processed_rms"]) == {55.0}
+
+
+@mock.patch.object(DataValidator, "validate_summary_file")
+@mock.patch.object(DataValidator, "validate_hydro_file")
+@mock.patch.object(DataValidator, "validate_processed_files")
+def test_run_validation_extra_rms_only_still_valid(
+    mock_processed, mock_hydro, mock_summary
+):
+    """Test extra processed river miles do not invalidate the results."""
+    mock_summary.return_value = {"river_miles": [54.0]}
+    mock_hydro.return_value = {
+        "sheets": [{"name": "RM_54.0", "required_columns_present": True}]
+    }
+    mock_processed.return_value = [
+        {"river_mile": 54.0, "required_columns_present": True},
+        {"river_mile": 55.0, "required_columns_present": True},
+    ]
+
+    validator = DataValidator(Config())
+    result = validator.run_validation()
+
+    assert result["overall_valid"] is True
+    assert set(result["river_mile_consistency"]["extra_processed_rms"]) == {55.0}
+
+
+@mock.patch.object(DataValidator, "validate_summary_file")
+@mock.patch.object(DataValidator, "validate_hydro_file")
+@mock.patch.object(DataValidator, "validate_processed_files")
+def test_run_validation_hydro_missing_columns(mock_processed, mock_hydro, mock_summary):
+    """Test missing required hydrograph columns invalidate the results."""
+    mock_summary.return_value = {"river_miles": [54.0]}
+    mock_hydro.return_value = {
+        "sheets": [{"name": "RM_54.0", "required_columns_present": False}]
+    }
+    mock_processed.return_value = [
+        {"river_mile": 54.0, "required_columns_present": True}
+    ]
+
+    validator = DataValidator(Config())
+    result = validator.run_validation()
+
+    assert result["overall_valid"] is False
+
+
+@mock.patch.object(DataValidator, "validate_summary_file")
+@mock.patch.object(DataValidator, "validate_hydro_file")
+@mock.patch.object(DataValidator, "validate_processed_files")
+def test_run_validation_processed_missing_columns(
+    mock_processed, mock_hydro, mock_summary
+):
+    """Test missing required processed columns invalidate the results."""
+    mock_summary.return_value = {"river_miles": [54.0]}
+    mock_hydro.return_value = {
+        "sheets": [{"name": "RM_54.0", "required_columns_present": True}]
+    }
+    mock_processed.return_value = [
+        {"river_mile": 54.0, "required_columns_present": False}
+    ]
+
+    validator = DataValidator(Config())
+    result = validator.run_validation()
+
+    assert result["overall_valid"] is False
+
+
+@mock.patch.object(DataValidator, "validate_summary_file")
+@mock.patch.object(DataValidator, "validate_hydro_file")
+@mock.patch.object(DataValidator, "validate_processed_files")
+def test_run_validation_processed_file_error(mock_processed, mock_hydro, mock_summary):
+    """Test a processed file error invalidates the results."""
+    mock_summary.return_value = {"river_miles": [54.0]}
+    mock_hydro.return_value = {
+        "sheets": [{"name": "RM_54.0", "required_columns_present": True}]
+    }
+    mock_processed.return_value = [
+        {"river_mile": 54.0, "required_columns_present": True},
+        {"file": "RM_53.0.xlsx", "error": "boom"},
+    ]
+
+    validator = DataValidator(Config())
+    result = validator.run_validation()
+
+    assert result["overall_valid"] is False
 
 
 @mock.patch.object(DataValidator, "validate_summary_file")
