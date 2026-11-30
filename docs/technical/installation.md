@@ -169,7 +169,10 @@ mkdir -p data/raw data/processed output/charts logs
 The project supports the following environment variables:
 
 - `HYDROGRAPH_BASE_DIR`: Override the base directory for data files. By default,
-  the current working directory is used.
+  the current working directory is used. Data, processed workbooks, and charts
+  use that directory. Processing logs stay in `./logs` under the working
+  directory, because the entry points create that folder before `Config` is
+  built.
 
 Example:
 
