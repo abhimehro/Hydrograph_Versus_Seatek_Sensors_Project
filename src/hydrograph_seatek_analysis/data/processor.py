@@ -166,6 +166,19 @@ class RiverMileData:
             raise ValueError("No sensor columns found")
 
 
+class RiverMileLoadError(RuntimeError):
+    """Raised when one or more river mile files fail to load."""
+
+    def __init__(self, failures: Dict[str, str], total: int) -> None:
+        """Initialize the aggregated failure details."""
+        self.failures = failures
+        self.total = total
+        details = "; ".join(f"{name}: {err}" for name, err in failures.items())
+        super().__init__(
+            f"Failed to load {len(failures)} of {total} river mile files: {details}"
+        )
+
+
 @dataclass
 class SeatekDataProcessor:
     """
@@ -506,6 +519,8 @@ class SeatekDataProcessor:
         Raises:
             FileNotFoundError: If no valid river mile files are found
             Exception: If an error occurs while loading data
+            RiverMileLoadError: If any river mile file fails to load (raised after all
+                files are attempted)
         """
         try:
             rm_files = self._find_river_mile_files()
@@ -513,6 +528,7 @@ class SeatekDataProcessor:
             if not rm_files:
                 raise FileNotFoundError("No valid river mile files found")
 
+            failures: Dict[str, str] = {}
             for file_path in rm_files:
                 try:
                     rm_data = RiverMileData(file_path)
@@ -523,6 +539,9 @@ class SeatekDataProcessor:
                     logger.info(f"Loaded data for River Mile {rm_data.river_mile}")
                 except Exception as e:
                     logger.error(f"Error loading {file_path.name}: {str(e)}")
+                    failures[file_path.name] = str(e)
+            if failures:
+                raise RiverMileLoadError(failures, len(rm_files))
         except Exception as e:
             logger.error(f"Error loading data: {str(e)}")
             raise

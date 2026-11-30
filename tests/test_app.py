@@ -7,6 +7,7 @@ from unittest import mock
 
 from src.hydrograph_seatek_analysis.app import Application, main
 from src.hydrograph_seatek_analysis.core.config import Config
+from src.hydrograph_seatek_analysis.data.processor import RiverMileLoadError
 
 
 class TestApplication(unittest.TestCase):
@@ -85,6 +86,22 @@ class TestApplication(unittest.TestCase):
             config=self.temp_config,
         )
         processor.load_data.assert_called_once()
+
+    @mock.patch("src.hydrograph_seatek_analysis.app.SeatekDataProcessor")
+    @mock.patch("src.hydrograph_seatek_analysis.app.DataLoader")
+    def test_load_data_returns_false_when_river_mile_load_fails(
+        self,
+        mock_dl_class: mock.MagicMock,
+        mock_processor_class: mock.MagicMock,
+    ) -> None:
+        """Test that load_data returns False when a river mile file fails."""
+        app = Application(config=self.temp_config)
+        app.data_loader.load_summary_data.return_value = mock.MagicMock()
+        mock_processor_class.return_value.load_data.side_effect = RiverMileLoadError(
+            {"RM_53.0.xlsx": "corrupt"}, 1
+        )
+
+        self.assertFalse(app.load_data())
 
     def _setup_mock_processor(self, app: Application) -> mock.MagicMock:
         """Helper to set up a mock processor with basic river mile data."""
