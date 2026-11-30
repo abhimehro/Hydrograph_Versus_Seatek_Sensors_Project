@@ -294,11 +294,27 @@ class DataValidator:
 
     @staticmethod
     def _entry_is_valid(entry: Dict[str, Any]) -> bool:
-        """Return True if a sheet/file result has its required columns and no error."""
+        """
+        Check that a hydro sheet or processed file result passed validation.
+
+        Args:
+            entry: Result dict for one hydro sheet or processed file.
+
+        Returns:
+            True if required columns are present and no error was recorded.
+        """
         return "error" not in entry and entry.get("required_columns_present") is True
 
     def _compute_overall_valid(self, results: Dict[str, Any]) -> bool:
-        """Derive the overall verdict from the detailed validation results."""
+        """
+        Derive the overall verdict from the detailed validation results.
+
+        Args:
+            results: Combined validation results from run_validation.
+
+        Returns:
+            True only if every detailed check passed.
+        """
         summary, hydro = results["summary"], results["hydrograph"]
         processed, consistency = results["processed"], results["river_mile_consistency"]
         hydro_sheets = (hydro or {}).get("sheets", [])
