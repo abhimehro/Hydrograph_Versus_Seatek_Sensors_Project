@@ -531,12 +531,7 @@ class SeatekDataProcessor:
             failures: Dict[str, str] = {}
             for file_path in rm_files:
                 try:
-                    rm_data = RiverMileData(file_path)
-                    rm_data.load_data(
-                        max_file_size_bytes=self.config.max_file_size_bytes
-                    )
-                    self.river_mile_data[rm_data.river_mile] = rm_data
-                    logger.info(f"Loaded data for River Mile {rm_data.river_mile}")
+                    self._load_river_mile_file(file_path)
                 except Exception as e:
                     logger.error(f"Error loading {file_path.name}: {str(e)}")
                     failures[file_path.name] = str(e)
@@ -545,6 +540,13 @@ class SeatekDataProcessor:
         except Exception as e:
             logger.error(f"Error loading data: {str(e)}")
             raise
+
+    def _load_river_mile_file(self, file_path: Path) -> None:
+        """Load one river mile file into ``river_mile_data``."""
+        rm_data = RiverMileData(file_path)
+        rm_data.load_data(max_file_size_bytes=self.config.max_file_size_bytes)
+        self.river_mile_data[rm_data.river_mile] = rm_data
+        logger.info(f"Loaded data for River Mile {rm_data.river_mile}")
 
     def _find_river_mile_files(self) -> List[Path]:
         """
