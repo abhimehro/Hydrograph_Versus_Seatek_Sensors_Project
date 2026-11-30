@@ -4,6 +4,7 @@ import tempfile
 from pathlib import Path
 from unittest import mock
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -113,6 +114,97 @@ def test_convert_to_navd88():
         assert processed["Sensor_1"].iloc[i] == pytest.approx(expected_formula(val))
 
 
+def test_convert_to_navd88_missing_offset_raises():
+    """Test NAVD88 conversion raises when the river-mile offset is missing."""
+    config = Config()
+    summary_data = pd.DataFrame(
+        {"River_Mile": [54.0], "Y_Offset": [10.5], "Num_Sensors": [2]}
+    )
+    processor = SeatekDataProcessor(
+        data_dir=config.processed_dir, summary_data=summary_data, config=config
+    )
+    data = pd.DataFrame({"Time (Seconds)": [0], "Sensor_1": [5.0]})
+
+    with pytest.raises(ValueError, match="No Y_Offset found"):
+        processor.convert_to_navd88(data, "Sensor_1", 53.0)
+
+
+def test_setup_offsets_coerces_string_values():
+    """Test offset setup coerces numeric strings to floats."""
+    config = Config()
+    summary_data = pd.DataFrame(
+        {
+            "River_Mile": pd.Series(["54.0"], dtype=object),
+            "Y_Offset": pd.Series(["10.5"], dtype=object),
+            "Num_Sensors": [2],
+        }
+    )
+    processor = SeatekDataProcessor(
+        data_dir=config.processed_dir, summary_data=summary_data, config=config
+    )
+
+    assert processor.offsets == {54.0: 10.5}
+
+    data = pd.DataFrame({"Time (Seconds)": [0], "Sensor_1": [5.0]})
+    processed = processor.convert_to_navd88(data, "Sensor_1", 54.0)
+    constants = config.navd88_constants
+    expected = (
+        -(5.0 + constants.offset_a - constants.offset_b) * constants.scale_factor + 10.5
+    )
+    assert processed["Sensor_1"].iloc[0] == pytest.approx(expected)
+
+
+@pytest.mark.parametrize(
+    ("river_miles", "y_offsets"),
+    [
+        ([54.0], ["abc"]),
+        ([54.0], [np.nan]),
+        (["RM54"], [10.5]),
+        ([54.0], [np.inf]),
+    ],
+)
+def test_setup_offsets_rejects_invalid_values(river_miles, y_offsets):
+    """Test offset setup rejects non-numeric and non-finite values."""
+    config = Config()
+    summary_data = pd.DataFrame(
+        {
+            "River_Mile": river_miles,
+            "Y_Offset": y_offsets,
+            "Num_Sensors": [2],
+        }
+    )
+
+    with pytest.raises(ValueError, match="non-numeric or non-finite"):
+        SeatekDataProcessor(
+            data_dir=config.processed_dir, summary_data=summary_data, config=config
+        )
+
+
+def test_setup_offsets_conflicting_duplicates_raise():
+    """Test conflicting duplicate offsets are rejected and identical ones pass."""
+    config = Config()
+    conflicting_summary = pd.DataFrame(
+        {
+            "River_Mile": [54.0, 54.0],
+            "Y_Offset": [10.5, 11.0],
+            "Num_Sensors": [2, 2],
+        }
+    )
+
+    with pytest.raises(ValueError, match="Conflicting"):
+        SeatekDataProcessor(
+            data_dir=config.processed_dir,
+            summary_data=conflicting_summary,
+            config=config,
+        )
+
+    identical_summary = conflicting_summary.assign(Y_Offset=[10.5, 10.5])
+    processor = SeatekDataProcessor(
+        data_dir=config.processed_dir, summary_data=identical_summary, config=config
+    )
+    assert processor.offsets == {54.0: 10.5}
+
+
 def test_setup_sensors_error():
     """Test _setup_sensors raises ValueError when no sensor columns are present."""
     with tempfile.TemporaryDirectory() as temp_dir:
@@ -172,3 +264,25 @@ def test_process_data_internal_error():
     ):
         with pytest.raises(RuntimeError, match="Dataframe processing failed"):
             processor.process_data(54.0, 2023, "Sensor_1")
+
+
+def test_process_data_extra_river_mile_without_offset_raises():
+    """Test processing fails when loaded river-mile data has no summary offset."""
+    config = Config()
+    summary_data = pd.DataFrame(
+        {"River_Mile": [54.0], "Y_Offset": [10.5], "Num_Sensors": [2]}
+    )
+    processor = SeatekDataProcessor(
+        data_dir=config.processed_dir, summary_data=summary_data, config=config
+    )
+
+    rm_data = mock.Mock()
+    rm_data.year_data_cache = {
+        2023: pd.DataFrame(
+            {"Time (Seconds)": [0], "Time (Minutes)": [0], "Sensor_1": [1.0]}
+        )
+    }
+    processor.river_mile_data[53.0] = rm_data
+
+    with pytest.raises(ValueError, match="No Y_Offset found"):
+        processor.process_data(53.0, 2023, "Sensor_1")
