@@ -301,10 +301,12 @@ class DataValidator:
         """Derive the overall verdict from the detailed validation results."""
         summary, hydro = results["summary"], results["hydrograph"]
         processed, consistency = results["processed"], results["river_mile_consistency"]
-        if summary is None or hydro is None or not processed:
-            return False
+        hydro_sheets = (hydro or {}).get("sheets", [])
         checks = (
-            all(map(self._entry_is_valid, hydro.get("sheets", []))),
+            summary is not None,
+            hydro is not None,
+            bool(processed),
+            all(map(self._entry_is_valid, hydro_sheets)),
             all(map(self._entry_is_valid, processed)),
             bool(consistency and consistency["all_summary_rms_processed"]),
         )
