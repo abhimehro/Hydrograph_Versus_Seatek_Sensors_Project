@@ -191,6 +191,19 @@ class SeatekDataProcessor:
         """Initialize processor after creation."""
         self._setup_offsets()
 
+    def _coerce_numeric_column(self, column: str) -> npt.NDArray[np.float64]:
+        """Coerce a summary column to floats, mapping non-measurement values to NaN."""
+        series = self.summary_data[column]
+        if (
+            pd.api.types.is_bool_dtype(series)
+            or pd.api.types.is_datetime64_any_dtype(series)
+            or pd.api.types.is_timedelta64_dtype(series)
+        ):
+            return np.full(len(series), np.nan, dtype=np.float64)
+        if pd.api.types.is_object_dtype(series):
+            series = series.mask(series.map(lambda v: isinstance(v, (bool, np.bool_))))
+        return pd.to_numeric(series, errors="coerce").to_numpy(dtype=np.float64)
+
     def _setup_offsets(self) -> None:
         """Build validated Y_Offset values keyed by float river mile.
 
@@ -198,12 +211,8 @@ class SeatekDataProcessor:
             ValueError: If River_Mile/Y_Offset are non-numeric or non-finite, or a
                 river mile has conflicting offsets.
         """
-        river_miles = pd.to_numeric(
-            self.summary_data["River_Mile"], errors="coerce"
-        ).to_numpy(dtype=np.float64)
-        y_offsets = pd.to_numeric(
-            self.summary_data["Y_Offset"], errors="coerce"
-        ).to_numpy(dtype=np.float64)
+        river_miles = self._coerce_numeric_column("River_Mile")
+        y_offsets = self._coerce_numeric_column("Y_Offset")
 
         invalid = ~(np.isfinite(river_miles) & np.isfinite(y_offsets))
         if invalid.any():

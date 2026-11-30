@@ -161,6 +161,10 @@ def test_setup_offsets_coerces_string_values():
         ([54.0], [np.nan]),
         (["RM54"], [10.5]),
         ([54.0], [np.inf]),
+        ([54.0], [True]),
+        ([54.0], pd.Series([True], dtype=object)),
+        ([54.0], pd.Series(pd.to_datetime(["2020-01-01"]))),
+        ([54.0], pd.Series(pd.to_timedelta([1], unit="s"))),
     ],
 )
 def test_setup_offsets_rejects_invalid_values(river_miles, y_offsets):
