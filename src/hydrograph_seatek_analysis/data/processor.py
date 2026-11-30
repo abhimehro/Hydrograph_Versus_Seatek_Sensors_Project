@@ -19,6 +19,12 @@ from ..utils.security import validate_file_size
 
 logger = logging.getLogger(__name__)
 
+_NON_MEASUREMENT_DTYPE_CHECKS = (
+    pd.api.types.is_bool_dtype,
+    pd.api.types.is_datetime64_any_dtype,
+    pd.api.types.is_timedelta64_dtype,
+)
+
 
 @dataclass
 class ProcessingMetrics:
@@ -194,11 +200,7 @@ class SeatekDataProcessor:
     def _coerce_numeric_column(self, column: str) -> npt.NDArray[np.float64]:
         """Coerce a summary column to floats, mapping non-measurement values to NaN."""
         series = self.summary_data[column]
-        if (
-            pd.api.types.is_bool_dtype(series)
-            or pd.api.types.is_datetime64_any_dtype(series)
-            or pd.api.types.is_timedelta64_dtype(series)
-        ):
+        if any(check(series) for check in _NON_MEASUREMENT_DTYPE_CHECKS):
             return np.full(len(series), np.nan, dtype=np.float64)
         if pd.api.types.is_object_dtype(series):
             series = series.mask(series.map(lambda v: isinstance(v, (bool, np.bool_))))
