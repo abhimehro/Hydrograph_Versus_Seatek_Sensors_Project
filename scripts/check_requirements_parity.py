@@ -1,25 +1,28 @@
 #!/usr/bin/env python3
-"""Verify that ``==`` dependency pins stay aligned across manifests."""
+"""Verify that exported requirements stay aligned with pyproject.toml.
 
-# This repo declares exact pins in five places that must not drift
-# (docs/technical/installation.md):
-#
-# - ``pyproject.toml`` ``[tool.poetry.dependencies]``           <-> requirements.txt
-# - ``pyproject.toml`` ``[tool.poetry.group.dev.dependencies]`` <-> requirements-ci.txt
-# - ``poetry.lock`` ``[[package]]`` entries                      covers both
-# - ``.pre-commit-config.yaml`` hook ``rev:`` pins               mirrors pyproject
-#
-# Dependabot bumps a dependency in only one manifest per PR, so pins drift
-# silently (Lesson 0fy: a poetry-side mypy bump was green while the CI
-# typecheck job still installed the old mypy from requirements-ci.txt).
-# Running this check in CI before dependency installation turns that drift
-# into a visible failure on the PR that introduces it.
-#
-# Exits 0 when every manifest agrees, 1 with a mismatch report otherwise.
-# Stdlib only; requires Python 3.11+ for tomllib.
+``pyproject.toml`` (Poetry) is the single authoritative dependency definition.
+``requirements.txt`` and ``requirements-ci.txt`` are exported mirrors for pip
+and CI installs. ``poetry.lock`` and overlapping ``.pre-commit-config.yaml``
+hook revs must also agree with the declared ``==`` pins.
+
+Dependabot often bumps a dependency in only one manifest per PR, so pins
+drift silently (Lesson 0fy: a poetry-side mypy bump was green while the CI
+typecheck job still installed the old mypy from requirements-ci.txt).
+Running this check in CI before dependency installation turns that drift
+into a visible failure on the PR that introduces it.
+
+Usage:
+  python3 scripts/check_requirements_parity.py
+  python3 scripts/check_requirements_parity.py --write
+
+Exits 0 when every manifest agrees, 1 with a mismatch report otherwise.
+Stdlib only; requires Python 3.11+ for tomllib.
+"""
 
 from __future__ import annotations
 
+import argparse
 import re
 import sys
 import tomllib
@@ -35,9 +38,31 @@ PRE_COMMIT_CONFIG = REPO_ROOT / ".pre-commit-config.yaml"
 _PIN_RE = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)\s*==\s*([^\s;#]+)")
 
 _FIX_HINT = (
-    "Fix by aligning the == pins across pyproject.toml, "
-    "requirements*.txt, and poetry.lock (poetry lock)."
+    "Fix by editing pyproject.toml (authoritative), then run "
+    "`python3 scripts/check_requirements_parity.py --write` and "
+    "`poetry lock` so requirements*.txt and poetry.lock match."
 )
+
+_RUNTIME_HEADER = (
+    "# Generated from pyproject.toml [tool.poetry.dependencies].\n"
+    "# Authoritative pins live in pyproject.toml. Do not edit by hand.\n"
+    "# Sync: python3 scripts/check_requirements_parity.py --write\n"
+)
+
+_CI_HEADER = (
+    "# Generated from pyproject.toml [tool.poetry.group.dev.dependencies].\n"
+    "# Authoritative pins live in pyproject.toml. Do not edit by hand.\n"
+    "# Sync: python3 scripts/check_requirements_parity.py --write\n"
+    "-r requirements.txt\n"
+    "\n"
+)
+
+# Optional per-package notes preserved above exported pin lines.
+_PIN_NOTES: dict[str, tuple[str, ...]] = {
+    "pillow": (
+        "# Explicit floor for matplotlib transitive Pillow; see pyproject.toml.",
+    ),
+}
 
 
 def _normalize(name: str) -> str:
@@ -45,11 +70,22 @@ def _normalize(name: str) -> str:
     return re.sub(r"[-_.]+", "-", name).lower()
 
 
+def _normalize_text(text: str) -> str:
+    """Normalize file text for stable export comparisons."""
+    lines = [line.rstrip() for line in text.splitlines()]
+    while lines and lines[-1] == "":
+        lines.pop()
+    return "\n".join(lines) + "\n"
+
+
 def pyproject_pins(path: Path) -> dict[str, dict[str, str]]:
-    """Return {section: {normalized_name: version}} for ``==`` pins only."""
-    # Sections are ``main`` plus one key per dependency group. Non-``==``
-    # specs (e.g. ``python = "^3.12"``) are skipped: they declare no exact
-    # pin for requirements files to mirror.
+    """Return {section: {normalized_name: version}} for ``==`` pins only.
+
+    Sections are ``main`` plus one key per dependency group. Non-``==``
+    specs (e.g. ``python = "^3.12"``) are skipped: they declare no exact
+    pin for requirements files to mirror. Insertion order follows
+    ``pyproject.toml``.
+    """
     with path.open("rb") as handle:
         data = tomllib.load(handle)
     poetry = data.get("tool", {}).get("poetry", {})
@@ -114,6 +150,56 @@ def pre_commit_revs(path: Path) -> dict[str, str]:
             revs[_normalize(tool)] = rev_match.group(2).removeprefix("v")
             current_repo = None
     return revs
+
+
+def render_requirements_txt(pins: dict[str, str]) -> str:
+    """Render the canonical ``requirements.txt`` export from main pins."""
+    lines = [_RUNTIME_HEADER.rstrip("\n"), ""]
+    for name, version in pins.items():
+        for note in _PIN_NOTES.get(name, ()):
+            lines.append(note)
+        lines.append(f"{name}=={version}")
+    return _normalize_text("\n".join(lines) + "\n")
+
+
+def render_requirements_ci(pins: dict[str, str]) -> str:
+    """Render the canonical ``requirements-ci.txt`` export from dev pins."""
+    lines = [_CI_HEADER.rstrip("\n"), ""]
+    for name, version in pins.items():
+        for note in _PIN_NOTES.get(name, ()):
+            lines.append(note)
+        lines.append(f"{name}=={version}")
+    return _normalize_text("\n".join(lines) + "\n")
+
+
+def write_exports(sections: dict[str, dict[str, str]]) -> None:
+    """Rewrite exported requirements files from pyproject sections."""
+    REQUIREMENTS_TXT.write_text(
+        render_requirements_txt(sections.get("main", {})), encoding="utf-8"
+    )
+    REQUIREMENTS_CI.write_text(
+        render_requirements_ci(sections.get("group.dev", {})), encoding="utf-8"
+    )
+
+
+def export_problems(sections: dict[str, dict[str, str]]) -> list[str]:
+    """Report when committed exports diverge from pyproject-derived content."""
+    problems: list[str] = []
+    expected_runtime = render_requirements_txt(sections.get("main", {}))
+    expected_ci = render_requirements_ci(sections.get("group.dev", {}))
+    actual_runtime = _normalize_text(REQUIREMENTS_TXT.read_text(encoding="utf-8"))
+    actual_ci = _normalize_text(REQUIREMENTS_CI.read_text(encoding="utf-8"))
+    if actual_runtime != expected_runtime:
+        problems.append(
+            "requirements.txt does not match the export from "
+            "pyproject.toml [tool.poetry.dependencies]"
+        )
+    if actual_ci != expected_ci:
+        problems.append(
+            "requirements-ci.txt does not match the export from "
+            "pyproject.toml [tool.poetry.group.dev.dependencies]"
+        )
+    return problems
 
 
 def diff_pins(
@@ -183,20 +269,42 @@ def collect_problems() -> tuple[list[str], int]:
     runtime_pins = requirements_pins(REQUIREMENTS_TXT)
     problems = (
         requirements_problems(sections)
+        + export_problems(sections)
         + lock_problems(declared)
         + diff_pre_commit(declared)
     )
     return problems, len(declared) + len(ci_pins) + len(runtime_pins)
 
 
-def main() -> int:
-    """Run all parity checks and print a mismatch report."""
+def main(argv: list[str] | None = None) -> int:
+    """Run export write or all parity checks and print a mismatch report."""
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n", 1)[0])
+    parser.add_argument(
+        "--write",
+        action="store_true",
+        help=(
+            "Rewrite requirements.txt and requirements-ci.txt from "
+            "pyproject.toml, then re-check lock/pre-commit parity."
+        ),
+    )
+    args = parser.parse_args(argv)
+
+    sections = pyproject_pins(PYPROJECT)
+    if args.write:
+        write_exports(sections)
+        print(
+            "Wrote requirements.txt and requirements-ci.txt from pyproject.toml."
+        )
+
     problems, checked = collect_problems()
     if problems:
         lines = "\n".join(f"  - {problem}" for problem in problems)
         print(f"Dependency pin drift detected:\n{lines}\n{_FIX_HINT}", file=sys.stderr)
         return 1
-    print(f"Pin parity OK: {checked} pins aligned across 5 manifests.")
+    print(
+        f"Pin parity OK: {checked} pins aligned; "
+        "exported requirements match pyproject.toml."
+    )
     return 0
 
 

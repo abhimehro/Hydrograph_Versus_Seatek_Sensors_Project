@@ -25,9 +25,14 @@ Hydrograph vs Seatek Sensors Analysis Project.
 ## Installation Methods
 
 Direct package dependencies are pinned to exact versions in `pyproject.toml`
-(Python itself remains a `^3.12` constraint), and a fully resolved `poetry.lock`
-is committed for reproducible builds. You can install the project using one of
-the following methods:
+(Python itself remains a `^3.12` constraint). **`pyproject.toml` is the single
+authoritative dependency definition.** `requirements.txt` and
+`requirements-ci.txt` are generated exports for pip and CI installs. A fully
+resolved `poetry.lock` is committed for reproducible Poetry builds. CI runs
+`python3 scripts/check_requirements_parity.py` before installing dependencies
+so exported requirements cannot drift from `pyproject.toml`.
+
+You can install the project using one of the following methods:
 
 ### Method 1: Using Poetry (Recommended)
 
@@ -335,9 +340,16 @@ poetry lock
 
 Because `requirements.txt` uses `==` pins,
 `pip install --upgrade -r requirements.txt` will not float upgrades on its own.
-Version bumps should be made through a Dependabot or Poetry update PR that edits
-the `==` pins in `pyproject.toml`, `requirements.txt`, `requirements-ci.txt`,
-and regenerates `poetry.lock` together.
+Version bumps should edit the `==` pins in `pyproject.toml` (and regenerate
+`poetry.lock` with `poetry lock`), then refresh the exported requirements:
+
+```bash
+python3 scripts/check_requirements_parity.py --write
+python3 scripts/check_requirements_parity.py
+```
+
+Optional Poetry groups such as `docs` (for example `scipy`) stay in
+`pyproject.toml` only and are not exported to `requirements*.txt`.
 
 ### Log Rotation
 

@@ -38,6 +38,12 @@ contribution process.
   ```bash
   python3 -m pytest tests/
   ```
+- **Dependencies**: Edit pins only in `pyproject.toml` (authoritative). Then
+  regenerate exported requirements and confirm CI parity:
+  ```bash
+  python3 scripts/check_requirements_parity.py --write
+  python3 scripts/check_requirements_parity.py
+  ```
 - **Documentation**: Update `README.md` and add relevant docstrings and comments
   for any new or updated features.
 - **Naming**: Use meaningful variable, function, and branch names. Make your
