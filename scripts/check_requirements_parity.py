@@ -71,6 +71,9 @@ _PIN_NOTES: dict[str, tuple[str, ...]] = {
     ),
 }
 
+# Poetry section key for [tool.poetry.group.dev.dependencies].
+_GROUP_DEV = "group.dev"
+
 
 def normalize_name(name: str) -> str:
     """PEP 503 normalization so ``foo_bar`` and ``foo-bar`` compare equal."""
@@ -188,7 +191,7 @@ def write_exports(sections: dict[str, dict[str, str]]) -> None:
         render_requirements_txt(sections.get("main", {})), encoding="utf-8"
     )
     REQUIREMENTS_CI.write_text(
-        render_requirements_ci(sections.get("group.dev", {})), encoding="utf-8"
+        render_requirements_ci(sections.get(_GROUP_DEV, {})), encoding="utf-8"
     )
 
 
@@ -196,7 +199,7 @@ def export_problems(sections: dict[str, dict[str, str]]) -> list[str]:
     """Report when committed exports diverge from pyproject-derived content."""
     problems: list[str] = []
     expected_runtime = render_requirements_txt(sections.get("main", {}))
-    expected_ci = render_requirements_ci(sections.get("group.dev", {}))
+    expected_ci = render_requirements_ci(sections.get(_GROUP_DEV, {}))
     actual_runtime = normalize_text(REQUIREMENTS_TXT.read_text(encoding="utf-8"))
     actual_ci = normalize_text(REQUIREMENTS_CI.read_text(encoding="utf-8"))
     if actual_runtime != expected_runtime:
@@ -256,7 +259,7 @@ def requirements_problems(sections: dict[str, dict[str, str]]) -> list[str]:
     )
     problems += diff_pins(
         "pyproject.toml [tool.poetry.group.dev.dependencies]",
-        sections.get("group.dev", {}),
+        sections.get(_GROUP_DEV, {}),
         "requirements-ci.txt",
         requirements_pins(REQUIREMENTS_CI),
     )

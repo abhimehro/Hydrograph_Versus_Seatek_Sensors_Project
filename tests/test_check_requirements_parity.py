@@ -16,6 +16,10 @@ SCRIPT_PATH = REPO_ROOT / "scripts" / "check_requirements_parity.py"
 
 def _load_parity_module() -> Any:
     """Load scripts/check_requirements_parity.py as a module."""
+    if not SCRIPT_PATH.is_file():
+        raise FileNotFoundError(
+            f"Parity script missing; expected file at {SCRIPT_PATH}"
+        )
     spec = importlib.util.spec_from_file_location(
         "check_requirements_parity", SCRIPT_PATH
     )
@@ -89,7 +93,7 @@ class TestCheckRequirementsParity(unittest.TestCase):
             ):
                 sections = {
                     "main": {"numpy": "2.5.4", "pillow": "12.3.0"},
-                    "group.dev": {"pytest": "9.1.1"},
+                    parity._GROUP_DEV: {"pytest": "9.1.1"},
                 }
                 parity.write_exports(sections)
                 self.assertEqual(parity.export_problems(sections), [])
@@ -113,7 +117,7 @@ class TestCheckRequirementsParity(unittest.TestCase):
             ):
                 sections = {
                     "main": {"numpy": "2.5.4"},
-                    "group.dev": {"pytest": "9.1.1"},
+                    parity._GROUP_DEV: {"pytest": "9.1.1"},
                 }
                 parity.write_exports(sections)
                 parity.REQUIREMENTS_TXT.write_text(
@@ -128,9 +132,21 @@ class TestCheckRequirementsParity(unittest.TestCase):
         """Committed Hydrograph exports match authoritative pyproject pins."""
         sections = parity.pyproject_pins(parity.PYPROJECT)
         self.assertTrue(sections["main"], "expected runtime pins in pyproject")
-        self.assertTrue(sections["group.dev"], "expected dev pins in pyproject")
+        self.assertTrue(
+            sections[parity._GROUP_DEV], "expected dev pins in pyproject"
+        )
         self.assertEqual(parity.export_problems(sections), [])
         self.assertEqual(parity.requirements_problems(sections), [])
+
+    def test_load_missing_script_names_path(self) -> None:
+        """Missing parity script raises FileNotFoundError naming the path."""
+        missing = REPO_ROOT / "scripts" / "does-not-exist-parity.py"
+        with mock.patch(
+            "tests.test_check_requirements_parity.SCRIPT_PATH", missing
+        ):
+            with self.assertRaises(FileNotFoundError) as ctx:
+                _load_parity_module()
+        self.assertIn(str(missing), str(ctx.exception))
 
     def test_main_check_passes(self) -> None:
         """Default CLI check exits 0 against the committed manifests."""
