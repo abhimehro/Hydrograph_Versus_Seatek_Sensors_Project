@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""
-Verify that exported requirements stay aligned with pyproject.toml.
+"""Verify that exported requirements stay aligned with pyproject.toml.
 
 ``pyproject.toml`` (Poetry) is the single authoritative dependency definition.
 ``requirements.txt`` and ``requirements-ci.txt`` are exported mirrors for pip
@@ -84,8 +83,7 @@ def normalize_text(text: str) -> str:
 
 
 def pyproject_pins(path: Path) -> dict[str, dict[str, str]]:
-    """
-    Return {section: {normalized_name: version}} for ``==`` pins only.
+    """Return {section: {normalized_name: version}} for ``==`` pins only.
 
     Sections are ``main`` plus one key per dependency group. Non-``==``
     specs (e.g. ``python = "^3.12"``) are skipped: they declare no exact

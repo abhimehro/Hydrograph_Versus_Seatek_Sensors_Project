@@ -5,8 +5,7 @@ from __future__ import annotations
 import importlib.util
 import sys
 from pathlib import Path
-
-import pytest
+from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SCRIPT_PATH = REPO_ROOT / "scripts" / "check_requirements_parity.py"
@@ -76,9 +75,7 @@ def test_diff_asymmetric_pins() -> None:
     assert "pandas: only in right (3.1.1)" in problems  # nosec B101
 
 
-def test_write_export_round_trip(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_write_export_round_trip(tmp_path: Path, monkeypatch: Any) -> None:
     """--write style export makes export_problems return empty."""
     monkeypatch.setattr(parity, "REQUIREMENTS_TXT", tmp_path / "requirements.txt")
     monkeypatch.setattr(parity, "REQUIREMENTS_CI", tmp_path / "requirements-ci.txt")
@@ -96,9 +93,7 @@ def test_write_export_round_trip(
     )
 
 
-def test_export_detects_drift(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_export_detects_drift(tmp_path: Path, monkeypatch: Any) -> None:
     """Stale committed exports surface as export problems."""
     monkeypatch.setattr(parity, "REQUIREMENTS_TXT", tmp_path / "requirements.txt")
     monkeypatch.setattr(parity, "REQUIREMENTS_CI", tmp_path / "requirements-ci.txt")
@@ -123,4 +118,5 @@ def test_repo_exports_match() -> None:
 
 def test_main_check_passes() -> None:
     """Default CLI check exits 0 against the committed manifests."""
-    assert parity.main([]) == 0  # nosec B101
+    exit_code = parity.main([])
+    assert exit_code == 0  # nosec B101
