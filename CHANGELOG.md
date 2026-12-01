@@ -27,8 +27,11 @@
 - Daily QA & Agentic Review — 2026-11-01 [\#888](https://github.com/abhimehro/Hydrograph_Versus_Seatek_Sensors_Project/issues/888)
 - Daily QA & Agentic Review — 2026-10-31 [\#881](https://github.com/abhimehro/Hydrograph_Versus_Seatek_Sensors_Project/issues/881)
 - Daily QA & Agentic Review — 2026-10-30 [\#879](https://github.com/abhimehro/Hydrograph_Versus_Seatek_Sensors_Project/issues/879)
+- \[repo-automation\] Daily Status Report - 2026-10-30 [\#878](https://github.com/abhimehro/Hydrograph_Versus_Seatek_Sensors_Project/issues/878)
 - Daily QA & Agentic Review — 2026-10-29 [\#877](https://github.com/abhimehro/Hydrograph_Versus_Seatek_Sensors_Project/issues/877)
+- \[repo-automation\] Daily Status Report - 2026-10-29 [\#876](https://github.com/abhimehro/Hydrograph_Versus_Seatek_Sensors_Project/issues/876)
 - Daily QA & Agentic Review — 2026-10-28 [\#875](https://github.com/abhimehro/Hydrograph_Versus_Seatek_Sensors_Project/issues/875)
+- \[repo-automation\] Daily Status Report - 2026-10-28 [\#874](https://github.com/abhimehro/Hydrograph_Versus_Seatek_Sensors_Project/issues/874)
 - Daily QA & Agentic Review — 2026-10-27 [\#873](https://github.com/abhimehro/Hydrograph_Versus_Seatek_Sensors_Project/issues/873)
 - \[repo-automation\] Daily Status Report - 2026-10-27 [\#871](https://github.com/abhimehro/Hydrograph_Versus_Seatek_Sensors_Project/issues/871)
 - \[repo-automation\] Daily Status Report - 2026-10-26 [\#867](https://github.com/abhimehro/Hydrograph_Versus_Seatek_Sensors_Project/issues/867)
@@ -270,6 +273,7 @@
 
 **Merged pull requests:**
 
+- feat\(deps\): treat pyproject as authoritative and verify exports [\#987](https://github.com/abhimehro/Hydrograph_Versus_Seatek_Sensors_Project/pull/987) ([abhimehro](https://github.com/abhimehro))
 - chore\(deps\): bump types-seaborn from 0.13.2.20261006 to 0.13.2.20261113 [\#955](https://github.com/abhimehro/Hydrograph_Versus_Seatek_Sensors_Project/pull/955) ([dependabot[bot]](https://github.com/apps/dependabot))
 - chore\(deps\): bump pandas from 3.1.0 to 3.1.1 [\#954](https://github.com/abhimehro/Hydrograph_Versus_Seatek_Sensors_Project/pull/954) ([dependabot[bot]](https://github.com/apps/dependabot))
 - ⚡ Bolt: \[performance improvement\] [\#899](https://github.com/abhimehro/Hydrograph_Versus_Seatek_Sensors_Project/pull/899) ([abhimehro](https://github.com/abhimehro))
