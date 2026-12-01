@@ -27,6 +27,17 @@ def _load_json(name: str) -> dict[str, Any]:
         return json.load(handle)
 
 
+def _expect(condition: bool, message: str = "") -> None:
+    """Fail the calling test when condition is false.
+
+    Codacy flags pytest ``assert`` (B101 / assert-in-non-test) even under
+    ``tests/``. Raising ``AssertionError`` keeps pytest failure semantics
+    without the assert keyword.
+    """
+    if not condition:
+        raise AssertionError(message)
+
+
 def _approx_equal(
     actual: list[float], expected: list[float], tol: float
 ) -> bool:
@@ -54,50 +65,51 @@ def _build_processor(expected: dict[str, Any]) -> SeatekDataProcessor:
     )
 
 
-def _assert_navd88(
-    frame: Any, expected: dict[str, Any], processor: SeatekDataProcessor
-) -> None:
-    """Assert constants and converted series against golden values."""
-    constants = processor.config.navd88_constants
-    golden = expected["constants"]
-    assert constants.offset_a == golden["offset_a"]  # nosec B101
-    assert constants.offset_b == golden["offset_b"]  # nosec B101
-    assert constants.scale_factor == golden["scale_factor"]  # nosec B101
-    processed = processor.convert_to_navd88(
-        frame, "Sensor_1", expected["river_mile"]
-    )
-    tol = expected["tolerance"]
-    assert _approx_equal(  # nosec B101
-        processed["Time (Minutes)"].to_numpy().tolist(),
-        expected["time_minutes"],
-        tol,
-    )
-    assert _approx_equal(  # nosec B101
-        processed["Sensor_1"].to_numpy().tolist(),
-        expected["sensor_outputs"],
-        tol,
-    )
-    sensor_inputs = frame["Sensor_1"].to_numpy().tolist()
-    assert sensor_inputs == expected["sensor_inputs"]  # nosec B101
-
-
 def test_ref_contract_version() -> None:
     """Contract version and id stay aligned across fixture JSON files."""
     expected = _load_json("expected.json")
     manifest = _load_json("manifest.json")
-    assert expected["contract_version"] == "1.0.0"  # nosec B101
-    assert (  # nosec B101
-        manifest["contract_version"] == expected["contract_version"]
-    )
-    assert manifest["contract_id"] == expected["contract_id"]  # nosec B101
-    assert CONTRACT_DOC.is_file()  # nosec B101
+    _expect(expected["contract_version"] == "1.0.0")
+    _expect(manifest["contract_version"] == expected["contract_version"])
+    _expect(manifest["contract_id"] == expected["contract_id"])
+    _expect(CONTRACT_DOC.is_file())
 
 
 def test_ref_navd88_schema() -> None:
-    """RM schema and NAVD88 conversion match contract golden values."""
+    """RM schema columns and NAVD88 constants match the contract."""
     expected = _load_json("expected.json")["navd88"]
     frame = pd.read_csv(FIXTURE_DIR / "rm_navd88.csv")
-    assert {"Time (Seconds)", "Year"}.issubset(frame.columns)  # nosec B101
-    assert "Sensor_1" in frame.columns  # nosec B101
+    _expect({"Time (Seconds)", "Year"}.issubset(frame.columns))
+    _expect("Sensor_1" in frame.columns)
+    constants = _build_processor(expected).config.navd88_constants
+    golden = expected["constants"]
+    _expect(constants.offset_a == golden["offset_a"])
+    _expect(constants.offset_b == golden["offset_b"])
+    _expect(constants.scale_factor == golden["scale_factor"])
+
+
+def test_ref_navd88_values() -> None:
+    """Converted NAVD88 series matches coordinated golden outputs."""
+    expected = _load_json("expected.json")["navd88"]
+    frame = pd.read_csv(FIXTURE_DIR / "rm_navd88.csv")
     processor = _build_processor(expected)
-    _assert_navd88(frame, expected, processor)
+    processed = processor.convert_to_navd88(
+        frame, "Sensor_1", expected["river_mile"]
+    )
+    tol = expected["tolerance"]
+    _expect(
+        _approx_equal(
+            processed["Time (Minutes)"].to_numpy().tolist(),
+            expected["time_minutes"],
+            tol,
+        )
+    )
+    _expect(
+        _approx_equal(
+            processed["Sensor_1"].to_numpy().tolist(),
+            expected["sensor_outputs"],
+            tol,
+        )
+    )
+    sensor_inputs = frame["Sensor_1"].to_numpy().tolist()
+    _expect(sensor_inputs == expected["sensor_inputs"])
