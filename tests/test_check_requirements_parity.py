@@ -11,7 +11,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 SCRIPT_PATH = REPO_ROOT / "scripts" / "check_requirements_parity.py"
 
 
-def _load_parity_module():
+def _load_parity_module() -> Any:
     """Load scripts/check_requirements_parity.py as a module."""
     spec = importlib.util.spec_from_file_location(
         "check_requirements_parity", SCRIPT_PATH
