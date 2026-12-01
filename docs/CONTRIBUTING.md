@@ -38,9 +38,12 @@ contribution process.
   ```bash
   python3 -m pytest tests/
   ```
-- **Dependencies**: Edit pins only in `pyproject.toml` (authoritative). Then
-  regenerate exported requirements and confirm CI parity:
+- **Dependencies**: Edit pins only in `pyproject.toml` (authoritative). If an
+  overlapping tool pin also appears in `.pre-commit-config.yaml` (for example
+  `mypy` / `black` / `flake8`), update that hook's `rev` to match. Then
+  regenerate the lockfile and exported requirements, and confirm CI parity:
   ```bash
+  poetry lock
   python3 scripts/check_requirements_parity.py --write
   python3 scripts/check_requirements_parity.py
   ```

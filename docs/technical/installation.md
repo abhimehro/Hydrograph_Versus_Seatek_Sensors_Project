@@ -340,10 +340,13 @@ poetry lock
 
 Because `requirements.txt` uses `==` pins,
 `pip install --upgrade -r requirements.txt` will not float upgrades on its own.
-Version bumps should edit the `==` pins in `pyproject.toml` (and regenerate
-`poetry.lock` with `poetry lock`), then refresh the exported requirements:
+Version bumps should edit the `==` pins in `pyproject.toml`. When an overlapping
+tool pin also appears in `.pre-commit-config.yaml` (for example `mypy`, `black`,
+or `flake8`), update that hook's `rev` to the same version. Then regenerate
+`poetry.lock` and refresh the exported requirements:
 
 ```bash
+poetry lock
 python3 scripts/check_requirements_parity.py --write
 python3 scripts/check_requirements_parity.py
 ```

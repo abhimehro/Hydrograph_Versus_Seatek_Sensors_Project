@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Verify that exported requirements stay aligned with pyproject.toml.
+"""
+Verify that exported requirements stay aligned with pyproject.toml.
 
 ``pyproject.toml`` (Poetry) is the single authoritative dependency definition.
 ``requirements.txt`` and ``requirements-ci.txt`` are exported mirrors for pip
@@ -42,9 +43,11 @@ _CLI_DESCRIPTION = (
 )
 
 _FIX_HINT = (
-    "Fix by editing pyproject.toml (authoritative), then run "
-    "`python3 scripts/check_requirements_parity.py --write` and "
-    "`poetry lock` so requirements*.txt and poetry.lock match."
+    "Fix by editing pyproject.toml (authoritative); if an overlapping tool "
+    "pin also appears in .pre-commit-config.yaml, update that hook's rev; "
+    "then run `poetry lock` and "
+    "`python3 scripts/check_requirements_parity.py --write` so "
+    "requirements*.txt, poetry.lock, and pre-commit revs match."
 )
 
 _RUNTIME_HEADER = (
@@ -83,7 +86,8 @@ def normalize_text(text: str) -> str:
 
 
 def pyproject_pins(path: Path) -> dict[str, dict[str, str]]:
-    """Return {section: {normalized_name: version}} for ``==`` pins only.
+    """
+    Return {section: {normalized_name: version}} for ``==`` pins only.
 
     Sections are ``main`` plus one key per dependency group. Non-``==``
     specs (e.g. ``python = "^3.12"``) are skipped: they declare no exact
