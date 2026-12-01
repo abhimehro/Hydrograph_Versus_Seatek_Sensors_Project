@@ -17,7 +17,8 @@ def _load_parity_module():
     spec = importlib.util.spec_from_file_location(
         "check_requirements_parity", SCRIPT_PATH
     )
-    assert spec is not None and spec.loader is not None
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"Unable to load parity module from {SCRIPT_PATH}")
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
@@ -27,32 +28,32 @@ def _load_parity_module():
 parity = _load_parity_module()
 
 
-def test_normalize_pep503_equivalence() -> None:
+def test_normalize_pep503() -> None:
     """Underscores, dots, and hyphens normalize to the same package key."""
-    assert parity._normalize("Foo_Bar") == "foo-bar"
-    assert parity._normalize("foo.bar") == "foo-bar"
+    assert parity.normalize_name("Foo_Bar") == "foo-bar"  # nosec B101
+    assert parity.normalize_name("foo.bar") == "foo-bar"  # nosec B101
 
 
-def test_render_requirements_txt_includes_header_and_notes() -> None:
+def test_render_runtime_export() -> None:
     """Runtime export carries the generated header and pillow note."""
     text = parity.render_requirements_txt(
         {"numpy": "2.5.4", "pillow": "12.3.0"}
     )
-    assert "Authoritative pins live in pyproject.toml" in text
-    assert "numpy==2.5.4" in text
-    assert "pillow==12.3.0" in text
-    assert "Explicit floor for matplotlib transitive Pillow" in text
+    assert "Authoritative pins live in pyproject.toml" in text  # nosec B101
+    assert "numpy==2.5.4" in text  # nosec B101
+    assert "pillow==12.3.0" in text  # nosec B101
+    assert "Explicit floor for matplotlib transitive Pillow" in text  # nosec B101
 
 
-def test_render_requirements_ci_includes_runtime_include() -> None:
+def test_render_ci_export() -> None:
     """CI export starts with -r requirements.txt then dev pins."""
     text = parity.render_requirements_ci({"pytest": "9.1.1", "mypy": "2.4.0"})
-    assert "-r requirements.txt" in text
-    assert "pytest==9.1.1" in text
-    assert "mypy==2.4.0" in text
+    assert "-r requirements.txt" in text  # nosec B101
+    assert "pytest==9.1.1" in text  # nosec B101
+    assert "mypy==2.4.0" in text  # nosec B101
 
 
-def test_diff_pins_reports_version_mismatch() -> None:
+def test_diff_version_mismatch() -> None:
     """Version disagreement between manifests is reported."""
     problems = parity.diff_pins(
         "left",
@@ -60,10 +61,10 @@ def test_diff_pins_reports_version_mismatch() -> None:
         "right",
         {"numpy": "2.5.3"},
     )
-    assert problems == ["numpy: left has 2.5.4, right has 2.5.3"]
+    assert problems == ["numpy: left has 2.5.4, right has 2.5.3"]  # nosec B101
 
 
-def test_diff_pins_reports_asymmetric_membership() -> None:
+def test_diff_asymmetric_pins() -> None:
     """Pins present on only one side are reported."""
     problems = parity.diff_pins(
         "left",
@@ -71,11 +72,11 @@ def test_diff_pins_reports_asymmetric_membership() -> None:
         "right",
         {"pandas": "3.1.1"},
     )
-    assert "numpy: only in left (2.5.4)" in problems
-    assert "pandas: only in right (3.1.1)" in problems
+    assert "numpy: only in left (2.5.4)" in problems  # nosec B101
+    assert "pandas: only in right (3.1.1)" in problems  # nosec B101
 
 
-def test_write_and_export_problems_round_trip(
+def test_write_export_round_trip(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """--write style export makes export_problems return empty."""
@@ -86,14 +87,16 @@ def test_write_and_export_problems_round_trip(
         "group.dev": {"pytest": "9.1.1"},
     }
     parity.write_exports(sections)
-    assert parity.export_problems(sections) == []
-    assert "numpy==2.5.4" in parity.REQUIREMENTS_TXT.read_text(encoding="utf-8")
-    assert "-r requirements.txt" in parity.REQUIREMENTS_CI.read_text(
+    assert parity.export_problems(sections) == []  # nosec B101
+    assert "numpy==2.5.4" in parity.REQUIREMENTS_TXT.read_text(  # nosec B101
+        encoding="utf-8"
+    )
+    assert "-r requirements.txt" in parity.REQUIREMENTS_CI.read_text(  # nosec B101
         encoding="utf-8"
     )
 
 
-def test_export_problems_detects_drift(
+def test_export_detects_drift(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Stale committed exports surface as export problems."""
@@ -106,18 +109,18 @@ def test_export_problems_detects_drift(
     parity.write_exports(sections)
     parity.REQUIREMENTS_TXT.write_text("numpy==2.5.3\n", encoding="utf-8")
     problems = parity.export_problems(sections)
-    assert any("requirements.txt" in problem for problem in problems)
+    assert any("requirements.txt" in problem for problem in problems)  # nosec B101
 
 
-def test_repo_exports_match_pyproject() -> None:
+def test_repo_exports_match() -> None:
     """Committed Hydrograph exports match the authoritative pyproject pins."""
     sections = parity.pyproject_pins(parity.PYPROJECT)
-    assert sections["main"], "expected runtime pins in pyproject.toml"
-    assert sections["group.dev"], "expected dev pins in pyproject.toml"
-    assert parity.export_problems(sections) == []
-    assert parity.requirements_problems(sections) == []
+    assert sections["main"], "expected runtime pins in pyproject.toml"  # nosec B101
+    assert sections["group.dev"], "expected dev pins in pyproject.toml"  # nosec B101
+    assert parity.export_problems(sections) == []  # nosec B101
+    assert parity.requirements_problems(sections) == []  # nosec B101
 
 
-def test_main_check_passes_on_clean_repo() -> None:
+def test_main_check_passes() -> None:
     """Default CLI check exits 0 against the committed manifests."""
-    assert parity.main([]) == 0
+    assert parity.main([]) == 0  # nosec B101
