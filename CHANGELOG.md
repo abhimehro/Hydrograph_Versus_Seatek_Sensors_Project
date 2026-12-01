@@ -273,6 +273,7 @@
 
 **Merged pull requests:**
 
+- test: add coordinated scientific reference fixtures \(v1.0.0\) [\#988](https://github.com/abhimehro/Hydrograph_Versus_Seatek_Sensors_Project/pull/988) ([abhimehro](https://github.com/abhimehro))
 - feat\(deps\): treat pyproject as authoritative and verify exports [\#987](https://github.com/abhimehro/Hydrograph_Versus_Seatek_Sensors_Project/pull/987) ([abhimehro](https://github.com/abhimehro))
 - chore\(deps\): bump types-seaborn from 0.13.2.20261006 to 0.13.2.20261113 [\#955](https://github.com/abhimehro/Hydrograph_Versus_Seatek_Sensors_Project/pull/955) ([dependabot[bot]](https://github.com/apps/dependabot))
 - chore\(deps\): bump pandas from 3.1.0 to 3.1.1 [\#954](https://github.com/abhimehro/Hydrograph_Versus_Seatek_Sensors_Project/pull/954) ([dependabot[bot]](https://github.com/apps/dependabot))
