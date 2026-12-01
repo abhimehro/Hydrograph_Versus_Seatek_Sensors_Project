@@ -6,6 +6,8 @@ import importlib.util
 import sys
 import tempfile
 import unittest
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 from unittest import mock
@@ -32,6 +34,22 @@ def _load_parity_module() -> Any:
 
 
 parity = _load_parity_module()
+
+
+@contextmanager
+def _temp_export_paths() -> Iterator[Path]:
+    """Point parity export paths at a temporary directory."""
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp_path = Path(tmp)
+        with (
+            mock.patch.object(
+                parity, "REQUIREMENTS_TXT", tmp_path / "requirements.txt"
+            ),
+            mock.patch.object(
+                parity, "REQUIREMENTS_CI", tmp_path / "requirements-ci.txt"
+            ),
+        ):
+            yield tmp_path
 
 
 class TestCheckRequirementsParity(unittest.TestCase):
@@ -84,68 +102,52 @@ class TestCheckRequirementsParity(unittest.TestCase):
 
     def test_write_export_round_trip(self) -> None:
         """--write style export makes export_problems return empty."""
-        with tempfile.TemporaryDirectory() as tmp:
-            tmp_path = Path(tmp)
-            with mock.patch.object(
-                parity, "REQUIREMENTS_TXT", tmp_path / "requirements.txt"
-            ), mock.patch.object(
-                parity, "REQUIREMENTS_CI", tmp_path / "requirements-ci.txt"
-            ):
-                sections = {
-                    "main": {"numpy": "2.5.4", "pillow": "12.3.0"},
-                    parity._GROUP_DEV: {"pytest": "9.1.1"},
-                }
-                parity.write_exports(sections)
-                self.assertEqual(parity.export_problems(sections), [])
-                self.assertIn(
-                    "numpy==2.5.4",
-                    parity.REQUIREMENTS_TXT.read_text(encoding="utf-8"),
-                )
-                self.assertIn(
-                    "-r requirements.txt",
-                    parity.REQUIREMENTS_CI.read_text(encoding="utf-8"),
-                )
+        with _temp_export_paths():
+            sections = {
+                "main": {"numpy": "2.5.4", "pillow": "12.3.0"},
+                parity.GROUP_DEV: {"pytest": "9.1.1"},
+            }
+            parity.write_exports(sections)
+            self.assertEqual(parity.export_problems(sections), [])
+            runtime = parity.REQUIREMENTS_TXT.read_text(encoding="utf-8")
+            ci = parity.REQUIREMENTS_CI.read_text(encoding="utf-8")
+            self.assertIn("numpy==2.5.4", runtime)
+            self.assertIn("-r requirements.txt", ci)
 
     def test_export_detects_drift(self) -> None:
         """Stale committed exports surface as export problems."""
-        with tempfile.TemporaryDirectory() as tmp:
-            tmp_path = Path(tmp)
-            with mock.patch.object(
-                parity, "REQUIREMENTS_TXT", tmp_path / "requirements.txt"
-            ), mock.patch.object(
-                parity, "REQUIREMENTS_CI", tmp_path / "requirements-ci.txt"
-            ):
-                sections = {
-                    "main": {"numpy": "2.5.4"},
-                    parity._GROUP_DEV: {"pytest": "9.1.1"},
-                }
-                parity.write_exports(sections)
-                parity.REQUIREMENTS_TXT.write_text(
-                    "numpy==2.5.3\n", encoding="utf-8"
-                )
-                problems = parity.export_problems(sections)
-                self.assertTrue(
-                    any("requirements.txt" in problem for problem in problems)
-                )
+        with _temp_export_paths():
+            sections = {
+                "main": {"numpy": "2.5.4"},
+                parity.GROUP_DEV: {"pytest": "9.1.1"},
+            }
+            parity.write_exports(sections)
+            parity.REQUIREMENTS_TXT.write_text("numpy==2.5.3\n", encoding="utf-8")
+            problems = parity.export_problems(sections)
+            self.assertTrue(
+                any("requirements.txt" in problem for problem in problems)
+            )
 
     def test_repo_exports_match(self) -> None:
         """Committed Hydrograph exports match authoritative pyproject pins."""
         sections = parity.pyproject_pins(parity.PYPROJECT)
         self.assertTrue(sections["main"], "expected runtime pins in pyproject")
         self.assertTrue(
-            sections[parity._GROUP_DEV], "expected dev pins in pyproject"
+            sections[parity.GROUP_DEV], "expected dev pins in pyproject"
         )
         self.assertEqual(parity.export_problems(sections), [])
         self.assertEqual(parity.requirements_problems(sections), [])
 
-    def test_load_missing_script_names_path(self) -> None:
+    def test_load_missing_script(self) -> None:
         """Missing parity script raises FileNotFoundError naming the path."""
         missing = REPO_ROOT / "scripts" / "does-not-exist-parity.py"
-        with mock.patch(
-            "tests.test_check_requirements_parity.SCRIPT_PATH", missing
+        with (
+            mock.patch(
+                "tests.test_check_requirements_parity.SCRIPT_PATH", missing
+            ),
+            self.assertRaises(FileNotFoundError) as ctx,
         ):
-            with self.assertRaises(FileNotFoundError) as ctx:
-                _load_parity_module()
+            _load_parity_module()
         self.assertIn(str(missing), str(ctx.exception))
 
     def test_main_check_passes(self) -> None:

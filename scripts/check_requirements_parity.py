@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""
-Verify that exported requirements stay aligned with pyproject.toml.
+"""Verify that exported requirements stay aligned with pyproject.toml.
 
 ``pyproject.toml`` (Poetry) is the single authoritative dependency definition.
 ``requirements.txt`` and ``requirements-ci.txt`` are exported mirrors for pip
@@ -72,7 +71,7 @@ _PIN_NOTES: dict[str, tuple[str, ...]] = {
 }
 
 # Poetry section key for [tool.poetry.group.dev.dependencies].
-_GROUP_DEV = "group.dev"
+GROUP_DEV = "group.dev"
 
 
 def normalize_name(name: str) -> str:
@@ -191,7 +190,7 @@ def write_exports(sections: dict[str, dict[str, str]]) -> None:
         render_requirements_txt(sections.get("main", {})), encoding="utf-8"
     )
     REQUIREMENTS_CI.write_text(
-        render_requirements_ci(sections.get(_GROUP_DEV, {})), encoding="utf-8"
+        render_requirements_ci(sections.get(GROUP_DEV, {})), encoding="utf-8"
     )
 
 
@@ -199,7 +198,7 @@ def export_problems(sections: dict[str, dict[str, str]]) -> list[str]:
     """Report when committed exports diverge from pyproject-derived content."""
     problems: list[str] = []
     expected_runtime = render_requirements_txt(sections.get("main", {}))
-    expected_ci = render_requirements_ci(sections.get(_GROUP_DEV, {}))
+    expected_ci = render_requirements_ci(sections.get(GROUP_DEV, {}))
     actual_runtime = normalize_text(REQUIREMENTS_TXT.read_text(encoding="utf-8"))
     actual_ci = normalize_text(REQUIREMENTS_CI.read_text(encoding="utf-8"))
     if actual_runtime != expected_runtime:
@@ -259,7 +258,7 @@ def requirements_problems(sections: dict[str, dict[str, str]]) -> list[str]:
     )
     problems += diff_pins(
         "pyproject.toml [tool.poetry.group.dev.dependencies]",
-        sections.get(_GROUP_DEV, {}),
+        sections.get(GROUP_DEV, {}),
         "requirements-ci.txt",
         requirements_pins(REQUIREMENTS_CI),
     )
