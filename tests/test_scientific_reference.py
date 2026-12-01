@@ -28,7 +28,8 @@ def _load_json(name: str) -> dict[str, Any]:
 
 
 def _expect(condition: bool, message: str = "") -> None:
-    """Fail the calling test when condition is false.
+    """
+    Fail the calling test when condition is false.
 
     Codacy flags pytest ``assert`` (B101 / assert-in-non-test) even under
     ``tests/``. Raising ``AssertionError`` keeps pytest failure semantics
@@ -65,6 +66,29 @@ def _build_processor(expected: dict[str, Any]) -> SeatekDataProcessor:
     )
 
 
+def _expect_navd88_series(
+    frame: Any, processed: Any, expected: dict[str, Any]
+) -> None:
+    """Compare converted minutes/sensor series to golden fixture values."""
+    tol = expected["tolerance"]
+    _expect(
+        _approx_equal(
+            processed["Time (Minutes)"].to_numpy().tolist(),
+            expected["time_minutes"],
+            tol,
+        )
+    )
+    _expect(
+        _approx_equal(
+            processed["Sensor_1"].to_numpy().tolist(),
+            expected["sensor_outputs"],
+            tol,
+        )
+    )
+    sensor_inputs = frame["Sensor_1"].to_numpy().tolist()
+    _expect(sensor_inputs == expected["sensor_inputs"])
+
+
 def test_ref_contract_version() -> None:
     """Contract version and id stay aligned across fixture JSON files."""
     expected = _load_json("expected.json")
@@ -96,20 +120,4 @@ def test_ref_navd88_values() -> None:
     processed = processor.convert_to_navd88(
         frame, "Sensor_1", expected["river_mile"]
     )
-    tol = expected["tolerance"]
-    _expect(
-        _approx_equal(
-            processed["Time (Minutes)"].to_numpy().tolist(),
-            expected["time_minutes"],
-            tol,
-        )
-    )
-    _expect(
-        _approx_equal(
-            processed["Sensor_1"].to_numpy().tolist(),
-            expected["sensor_outputs"],
-            tol,
-        )
-    )
-    sensor_inputs = frame["Sensor_1"].to_numpy().tolist()
-    _expect(sensor_inputs == expected["sensor_inputs"])
+    _expect_navd88_series(frame, processed, expected)
