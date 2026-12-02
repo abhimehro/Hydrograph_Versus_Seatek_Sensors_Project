@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import validate_data
 
 
-def _run_main(monkeypatch, tmp_path, output_path):
+def _run_main(monkeypatch, tmp_path, output_path, *, overall_valid=True):
     """Run the CLI main path with validation dependencies isolated."""
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(
@@ -21,7 +21,10 @@ def _run_main(monkeypatch, tmp_path, output_path):
         validate_data,
         "DataValidator",
         lambda _: SimpleNamespace(
-            run_validation=lambda: {"overall_valid": True, "summary": {"ok": True}}
+            run_validation=lambda: {
+                "overall_valid": overall_valid,
+                "summary": {"ok": True},
+            }
         ),
     )
     return validate_data.main()
@@ -36,6 +39,14 @@ def test_json_output_uses_validated_in_directory_path(monkeypatch, tmp_path):
         "overall_valid": True,
         "summary": {"ok": True},
     }
+
+
+def test_json_output_exits_nonzero_when_validation_fails(monkeypatch, tmp_path):
+    """Invalid validation results produce JSON and a non-zero exit code."""
+    output_path = tmp_path / "validation.json"
+
+    assert _run_main(monkeypatch, tmp_path, output_path, overall_valid=False) == 1
+    assert json.loads(output_path.read_text(encoding="utf-8"))["overall_valid"] is False
 
 
 def test_json_output_rejects_parent_traversal(monkeypatch, tmp_path):
