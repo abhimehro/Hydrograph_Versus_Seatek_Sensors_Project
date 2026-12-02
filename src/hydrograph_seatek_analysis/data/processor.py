@@ -19,6 +19,12 @@ from ..utils.security import validate_file_size
 
 logger = logging.getLogger(__name__)
 
+_NON_MEASUREMENT_DTYPE_CHECKS = (
+    pd.api.types.is_bool_dtype,
+    pd.api.types.is_datetime64_any_dtype,
+    pd.api.types.is_timedelta64_dtype,
+)
+
 
 @dataclass
 class ProcessingMetrics:
@@ -191,14 +197,53 @@ class SeatekDataProcessor:
         """Initialize processor after creation."""
         self._setup_offsets()
 
+    def _coerce_numeric_column(self, column: str) -> npt.NDArray[np.float64]:
+        """Coerce a summary column to floats, mapping non-measurement values to NaN."""
+        series = self.summary_data[column]
+        if any(check(series) for check in _NON_MEASUREMENT_DTYPE_CHECKS):
+            return np.full(len(series), np.nan, dtype=np.float64)
+        if pd.api.types.is_object_dtype(series):
+            series = series.mask(series.map(lambda v: isinstance(v, (bool, np.bool_))))
+        return pd.to_numeric(series, errors="coerce").to_numpy(dtype=np.float64)
+
     def _setup_offsets(self) -> None:
-        """Setup Y_Offset values for each river mile from the summary data."""
-        self.offsets = dict(
-            zip(
-                self.summary_data["River_Mile"].to_numpy(),
-                self.summary_data["Y_Offset"].to_numpy(),
+        """Build validated Y_Offset values keyed by float river mile.
+
+        Raises:
+            ValueError: If River_Mile/Y_Offset are non-numeric or non-finite, or a
+                river mile has conflicting offsets.
+        """
+        river_miles = self._coerce_numeric_column("River_Mile")
+        y_offsets = self._coerce_numeric_column("Y_Offset")
+
+        invalid = ~(np.isfinite(river_miles) & np.isfinite(y_offsets))
+        if invalid.any():
+            bad_rows = self.summary_data.index[invalid].tolist()
+            raise ValueError(
+                "Summary data has non-numeric or non-finite River_Mile/Y_Offset "
+                f"values in rows: {bad_rows}"
             )
-        )
+
+        offsets: Dict[float, float] = {}
+        for rm, offset in zip(river_miles, y_offsets):
+            key = float(rm)
+            if key in offsets and offsets[key] != float(offset):
+                raise ValueError(f"Conflicting Y_Offset values for River Mile {key}")
+            offsets[key] = float(offset)
+        self.offsets = offsets
+
+    def _get_offset(self, river_mile: float) -> float:
+        """Return the Y_Offset for a river mile.
+
+        Raises:
+            ValueError: If no offset exists for the river mile.
+        """
+        try:
+            return self.offsets[float(river_mile)]
+        except (KeyError, TypeError, ValueError) as e:
+            raise ValueError(
+                f"No Y_Offset found in summary data for River Mile {river_mile}"
+            ) from e
 
     def convert_to_navd88(
         self, data: pd.DataFrame, sensor: str, river_mile: float, copy: bool = True
@@ -221,9 +266,12 @@ class SeatekDataProcessor:
         Returns:
             DataFrame with converted sensor readings. When ``copy=False``,
             the returned DataFrame is the same object as the input ``data``.
+
+        Raises:
+            ValueError: If no Y_Offset exists for ``river_mile``.
         """
         processed = data.copy() if copy else data
-        y_offset = self.offsets.get(river_mile, 0)
+        y_offset = self._get_offset(river_mile)
 
         # ⚡ Bolt Optimization: Ensure Time (Minutes) is calculated if missing.
         # This preserves backwards compatibility for external callers, while internal loops
@@ -448,6 +496,7 @@ class SeatekDataProcessor:
 
         Raises:
             ValueError: If no data is loaded for the specified river mile
+            ValueError: If no Y_Offset exists for ``river_mile``.
         """
         year_data, metrics = self._extract_year_data(river_mile, year, sensor)
 
