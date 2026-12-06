@@ -136,16 +136,27 @@ class Application:
 
         resolved_path = output_path.resolve()
         if resolved_path in self._chart_paths:
-            self.logger.error(f"Duplicate chart output path: {output_path}")
+            self.logger.error(
+                "Duplicate chart output path for "
+                f"RM={rm_data.river_mile} year={year} sensor={sensor}: {output_path}"
+            )
             return False
         self._chart_paths.add(resolved_path)
 
         # Construct metadata for a11y
         metadata = self._create_chart_metadata(rm_data.river_mile, year, sensor)
 
-        return self.chart_generator.save_chart(
-            chart, str(output_path), metadata=metadata
-        )
+        try:
+            saved = self.chart_generator.save_chart(
+                chart, str(output_path), metadata=metadata
+            )
+        except Exception:
+            self._chart_paths.discard(resolved_path)
+            raise
+        if not saved:
+            # Allow a later retry in the same run after a transient save failure.
+            self._chart_paths.discard(resolved_path)
+        return saved
 
     def process_data(self) -> bool:
         """

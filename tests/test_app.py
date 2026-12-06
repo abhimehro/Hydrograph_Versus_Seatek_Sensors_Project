@@ -189,7 +189,9 @@ class TestApplication(unittest.TestCase):
         self.assertEqual(list(outside.iterdir()), [])
 
     @mock.patch("src.hydrograph_seatek_analysis.app.ChartGenerator")
-    def test_process_data_collision_guard_resets_each_run(self, mock_chart_gen_class):
+    def test_process_data_collision_guard_resets_each_run(
+        self, mock_chart_gen_class: mock.MagicMock
+    ) -> None:
         """Duplicates fail within a run, and a new run can refresh its charts."""
         app, chart_gen = self._setup_processing_test(mock_chart_gen_class)
         rm_data = next(iter(app.processor.river_mile_data.values()))
@@ -201,6 +203,22 @@ class TestApplication(unittest.TestCase):
         rm_data.sensors = ["Sensor_1"]
         self.assertTrue(app.process_data())
         self.assertEqual(chart_gen.save_chart.call_count, 2)
+
+    def test_save_generated_chart_releases_path_after_failed_save(self) -> None:
+        """A failed save must not permanently block a later retry in the same run."""
+        app = Application(config=self.temp_config)
+        rm_data = mock.Mock(river_mile=12.3)
+        first = mock.Mock()
+        second = mock.Mock()
+        with mock.patch.object(
+            app.chart_generator, "save_chart", side_effect=[False, True]
+        ):
+            self.assertFalse(
+                app._save_generated_chart(first, rm_data, 2020, "Sensor_1")
+            )
+            self.assertTrue(
+                app._save_generated_chart(second, rm_data, 2020, "Sensor_1")
+            )
 
     @mock.patch("src.hydrograph_seatek_analysis.app.ChartGenerator")
     def test_process_data_success(self, mock_chart_gen_class: mock.MagicMock) -> None:

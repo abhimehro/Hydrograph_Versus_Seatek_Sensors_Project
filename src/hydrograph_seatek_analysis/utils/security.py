@@ -69,15 +69,21 @@ def sanitize_filename(filename: str, max_length: int = 200) -> str:
         sanitization or truncation include a stable digest of the original input.
 
     Raises:
-        ValueError: If max_length is not positive.
+        ValueError: If max_length cannot hold a nonempty stem plus a full digest.
     """
-    if max_length < 1:
-        raise ValueError("max_length must be positive")
+    # Digest suffix is "-{16 hex chars}" (17 chars). Keep room for at least one
+    # stem character so collision resistance is not truncated away.
+    min_length = 18
+    if max_length < min_length:
+        raise ValueError(
+            f"max_length must be at least {min_length} to hold a disambiguator"
+        )
 
     if not isinstance(filename, str):
         filename = str(filename)
 
-    # Keep only ASCII word chars (A-Z, a-z, 0-9, _), dashes, dots, and literal space; re.ASCII keeps Unicode letters/digits out
+    # Keep only ASCII word chars (A-Z, a-z, 0-9, _), dashes, dots, and
+    # literal space; re.ASCII keeps Unicode letters/digits out.
     sanitized = re.sub(r"[^\w\-\. ]", "_", filename, flags=re.ASCII)
     # Prevent directory traversal dots like ..
     sanitized = re.sub(r"\.{2,}", "_", sanitized)
@@ -92,8 +98,6 @@ def sanitize_filename(filename: str, max_length: int = 200) -> str:
         digest = hashlib.sha256(
             filename.encode("utf-8", errors="surrogatepass")
         ).hexdigest()[:16]
-        if max_length <= len(digest):
-            return digest[:max_length]
         suffix = f"-{digest}"
         sanitized = sanitized[: max_length - len(suffix)].rstrip(". ") + suffix
 
