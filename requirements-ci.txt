@@ -1,14 +1,16 @@
-# CI dependencies - exact pins for tools used in CI (subset of pyproject.toml dev dependencies)
+# Generated from pyproject.toml [tool.poetry.group.dev.dependencies].
+# Authoritative pins live in pyproject.toml. Do not edit by hand.
+# Sync: python3 scripts/check_requirements_parity.py --write
 -r requirements.txt
 
 pytest==9.1.1
 pytest-cov==7.1.0
-pytest-mock==3.15.1
-black==26.5.1
+black==26.10.1
 flake8==7.3.0
 mypy==2.4.0
-pandas-stubs==3.0.5.260914
-types-seaborn==0.13.2.20260728
-types-defusedxml==0.7.0.20260504
-pre-commit==4.6.2
+pre-commit==4.7.0
 bandit==1.9.4
+pytest-mock==3.17.0
+pandas-stubs==3.1.0.261029
+types-seaborn==0.13.2.20261113
+types-defusedxml==0.7.0.20260504
