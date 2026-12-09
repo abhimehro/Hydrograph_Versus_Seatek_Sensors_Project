@@ -75,9 +75,9 @@ Hydrograph_Versus_Seatek_Sensors_Project/
 ├── tests/                               # Test files
 ├── seatek_processor.py                  # Main script
 ├── validate_data.py                     # Data validation script
-├── pyproject.toml                       # Poetry/project configuration
-├── requirements.txt                     # Runtime dependencies
-├── requirements-ci.txt                  # CI/dev dependencies
+├── pyproject.toml                       # Authoritative Poetry dependency pins
+├── requirements.txt                     # Exported runtime pins (from pyproject)
+├── requirements-ci.txt                  # Exported CI/dev pins (from pyproject)
 └── README.md                            # Project documentation
 ```
 
@@ -111,8 +111,11 @@ Hydrograph_Versus_Seatek_Sensors_Project/
 ### Prerequisites
 
 Direct package dependencies are pinned to exact versions in `pyproject.toml`
-(Python itself remains a `^3.12` constraint). `poetry.lock` provides a fully
-resolved environment.
+(Python itself remains a `^3.12` constraint). That file is the single
+authoritative dependency definition. `requirements.txt` and
+`requirements-ci.txt` are generated exports for pip/CI; keep them in sync with
+`python3 scripts/check_requirements_parity.py --write`. `poetry.lock` provides
+a fully resolved environment. CI runs the parity check before installs.
 
 ### Installation
 
