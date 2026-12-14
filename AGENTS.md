@@ -41,6 +41,10 @@ Standard commands are documented in `CLAUDE.md`. Key references:
   per-river-mile columns), then writes PNG charts to `<base>/output/charts/`.
   Example:
   `MPLBACKEND=Agg HYDROGRAPH_BASE_DIR=/tmp/hydro_demo python3 seatek_processor.py`.
+- Logs do not follow `HYDROGRAPH_BASE_DIR`. `app.py` and `validate_data.py`
+  create `Path("logs")` in the current working directory before `Config` is
+  constructed, so a relocated run still writes `sensor_visualization.log` and
+  `data_validation.log` under `./logs`.
 - `$HOME/.local/bin` must be on `PATH` for `flake8`, `mypy`, `black`, `pytest`
   CLI commands to work. Consider adding `black .` to the "Running commands"
   section if it's part of the standard workflow.
