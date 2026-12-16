@@ -150,6 +150,14 @@ Format: Hydrograph_Seatek_Data (Series {number} - {description}).xlsx
 Example: Hydrograph_Seatek_Data (Series 26 - Trial Runs).xlsx
 ```
 
+## Scientific reference fixtures
+
+Coordinated numerical regression fixtures (shared contract with Seatek Analysis
+and Series Correction) live under `tests/fixtures/scientific-reference/v1/` and
+are documented in
+[../scientific-reference-contract.md](../scientific-reference-contract.md).
+Tests: `python3 -m pytest tests/test_scientific_reference.py`.
+
 ## Best Practices
 
 1. **Data Organization**
