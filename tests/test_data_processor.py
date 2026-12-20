@@ -11,6 +11,7 @@ from src.hydrograph_seatek_analysis.core.config import Config
 from src.hydrograph_seatek_analysis.data.processor import (
     ProcessingMetrics,
     RiverMileData,
+    RiverMileLoadError,
     SeatekDataProcessor,
 )
 
@@ -70,6 +71,74 @@ def test_seatek_data_processor_initialization():
     assert len(processor.offsets) == 2
     assert processor.offsets[54.0] == 10.5
     assert processor.offsets[53.0] == 11.2
+
+
+def _make_two_rm_processor():
+    """Build a processor with two river miles for load_data tests."""
+    config = Config()
+    summary_data = pd.DataFrame(
+        {
+            "River_Mile": [54.0, 53.0],
+            "Y_Offset": [10.5, 11.2],
+            "Num_Sensors": [2, 2],
+        }
+    )
+    processor = SeatekDataProcessor(
+        data_dir=config.processed_dir, summary_data=summary_data, config=config
+    )
+    return processor
+
+
+def _run_load_data(processor, side_effect=None):
+    """Load two mocked river mile files."""
+    with (
+        mock.patch.object(
+            processor,
+            "_find_river_mile_files",
+            return_value=[Path("RM_53.0.xlsx"), Path("RM_54.0.xlsx")],
+        ),
+        mock.patch.object(
+            RiverMileData, "load_data", autospec=True, side_effect=side_effect
+        ),
+    ):
+        processor.load_data()
+
+
+def test_load_data_raises_when_one_river_mile_file_fails():
+    """Test that load_data raises after attempting all river mile files."""
+    processor = _make_two_rm_processor()
+
+    with pytest.raises(RiverMileLoadError) as exc_info:
+        _run_load_data(processor, side_effect=[ValueError("corrupt"), None])
+
+    assert exc_info.value.failures == {"RM_53.0.xlsx": "corrupt"}
+    assert exc_info.value.total == 2
+    assert 54.0 in processor.river_mile_data
+    assert 53.0 not in processor.river_mile_data
+
+
+def test_load_data_raises_when_all_river_mile_files_fail():
+    """Test that load_data reports every failed river mile file."""
+    processor = _make_two_rm_processor()
+
+    with pytest.raises(RiverMileLoadError) as exc_info:
+        _run_load_data(
+            processor,
+            side_effect=[ValueError("corrupt"), ValueError("corrupt")],
+        )
+
+    assert set(exc_info.value.failures) == {"RM_53.0.xlsx", "RM_54.0.xlsx"}
+    assert exc_info.value.total == 2
+    assert processor.river_mile_data == {}
+
+
+def test_load_data_succeeds_when_all_files_load():
+    """Test that load_data succeeds when every river mile file loads."""
+    processor = _make_two_rm_processor()
+    _run_load_data(processor)
+
+    assert 53.0 in processor.river_mile_data
+    assert 54.0 in processor.river_mile_data
 
 
 def test_convert_to_navd88():
