@@ -3,7 +3,7 @@
 # Sync: python3 scripts/check_requirements_parity.py --write
 -r requirements.txt
 
-pytest==9.1.1
+pytest==9.2.0
 pytest-cov==7.1.0
 black==26.10.1
 flake8==7.4.1
