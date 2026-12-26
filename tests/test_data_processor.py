@@ -198,6 +198,20 @@ def test_convert_to_navd88_missing_offset_raises():
         processor.convert_to_navd88(data, "Sensor_1", 53.0)
 
 
+def test_get_offset_non_numeric_river_mile_raises_type_error():
+    """Test non-numeric river mile values propagate conversion errors."""
+    config = Config()
+    summary_data = pd.DataFrame(
+        {"River_Mile": [54.0], "Y_Offset": [10.5], "Num_Sensors": [2]}
+    )
+    processor = SeatekDataProcessor(
+        data_dir=config.processed_dir, summary_data=summary_data, config=config
+    )
+
+    with pytest.raises(TypeError):
+        processor._get_offset(None)
+
+
 def test_setup_offsets_coerces_string_values():
     """Test offset setup coerces numeric strings to floats."""
     config = Config()

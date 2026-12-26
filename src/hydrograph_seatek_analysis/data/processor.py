@@ -253,7 +253,7 @@ class SeatekDataProcessor:
         """
         try:
             return self.offsets[float(river_mile)]
-        except (KeyError, TypeError, ValueError) as e:
+        except KeyError as e:
             raise ValueError(
                 f"No Y_Offset found in summary data for River Mile {river_mile}"
             ) from e
