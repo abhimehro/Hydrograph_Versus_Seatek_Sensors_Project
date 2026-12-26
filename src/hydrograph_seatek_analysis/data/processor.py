@@ -23,6 +23,7 @@ _NON_MEASUREMENT_DTYPE_CHECKS = (
     pd.api.types.is_bool_dtype,
     pd.api.types.is_datetime64_any_dtype,
     pd.api.types.is_timedelta64_dtype,
+    pd.api.types.is_complex_dtype,
 )
 
 
@@ -216,7 +217,13 @@ class SeatekDataProcessor:
         if any(check(series) for check in _NON_MEASUREMENT_DTYPE_CHECKS):
             return np.full(len(series), np.nan, dtype=np.float64)
         if pd.api.types.is_object_dtype(series):
-            series = series.mask(series.map(lambda v: isinstance(v, (bool, np.bool_))))
+            series = series.mask(
+                series.map(
+                    lambda v: isinstance(
+                        v, (bool, np.bool_, complex, np.complexfloating)
+                    )
+                )
+            )
         return pd.to_numeric(series, errors="coerce").to_numpy(dtype=np.float64)
 
     def _setup_offsets(self) -> None:
