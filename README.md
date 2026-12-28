@@ -75,9 +75,9 @@ Hydrograph_Versus_Seatek_Sensors_Project/
 ├── tests/                               # Test files
 ├── seatek_processor.py                  # Main script
 ├── validate_data.py                     # Data validation script
-├── pyproject.toml                       # Poetry/project configuration
-├── requirements.txt                     # Runtime dependencies
-├── requirements-ci.txt                  # CI/dev dependencies
+├── pyproject.toml                       # Authoritative Poetry dependency pins
+├── requirements.txt                     # Exported runtime pins (from pyproject)
+├── requirements-ci.txt                  # Exported CI/dev pins (from pyproject)
 └── README.md                            # Project documentation
 ```
 
@@ -111,8 +111,11 @@ Hydrograph_Versus_Seatek_Sensors_Project/
 ### Prerequisites
 
 Direct package dependencies are pinned to exact versions in `pyproject.toml`
-(Python itself remains a `^3.12` constraint). `poetry.lock` provides a fully
-resolved environment.
+(Python itself remains a `^3.12` constraint). That file is the single
+authoritative dependency definition. `requirements.txt` and
+`requirements-ci.txt` are generated exports for pip/CI; keep them in sync with
+`python3 scripts/check_requirements_parity.py --write`. `poetry.lock` provides
+a fully resolved environment. CI runs the parity check before installs.
 
 ### Installation
 
@@ -157,8 +160,12 @@ resolved environment.
 1. Place your data files in the appropriate directories:
    - **Raw Data**: `data/raw/Data_Summary.xlsx`
      `data/raw/Hydrograph_Seatek_Data.xlsx`
+     - Each `data/processed/RM_*.xlsx` river mile must have a row here with
+       numeric `River_Mile` and `Y_Offset`; processing fails without a valid offset.
 
    - **Processed Data**: `data/processed/RM_*.xlsx`
+     Every `RM_*.xlsx` file must load. If any file fails, the processor logs
+     each failure and exits non-zero without generating charts.
 
 2. Run the processing script:
 

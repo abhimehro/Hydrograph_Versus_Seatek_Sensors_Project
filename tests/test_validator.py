@@ -4,6 +4,7 @@ from pathlib import Path
 from unittest import mock
 
 import pandas as pd
+import pytest
 
 from src.hydrograph_seatek_analysis.core.config import Config
 from src.hydrograph_seatek_analysis.data.validator import DataValidator
@@ -12,6 +13,25 @@ from src.hydrograph_seatek_analysis.data.validator import DataValidator
 def _setup_mock_stat(size=1000):
     """Return a mock stat object with a specific size."""
     return mock.Mock(st_size=size)
+
+
+def _rm_entry(rm, valid=True):
+    return {"river_mile": rm, "required_columns_present": valid}
+
+
+def _hydro(valid=True):
+    return {"sheets": [{"name": "RM_54.0", "required_columns_present": valid}]}
+
+
+def _run_validation(summary, hydro, processed):
+    with (
+        mock.patch.object(DataValidator, "validate_summary_file", return_value=summary),
+        mock.patch.object(DataValidator, "validate_hydro_file", return_value=hydro),
+        mock.patch.object(
+            DataValidator, "validate_processed_files", return_value=processed
+        ),
+    ):
+        return DataValidator(Config()).run_validation()
 
 
 def test_validator_initialization():
@@ -232,23 +252,16 @@ def test_validate_processed_files_missing_columns(mock_read_excel, mock_is_symli
     assert res["time_range"] is None
 
 
-@mock.patch.object(DataValidator, "validate_summary_file")
-@mock.patch.object(DataValidator, "validate_hydro_file")
-@mock.patch.object(DataValidator, "validate_processed_files")
-def test_run_validation_success(mock_processed, mock_hydro, mock_summary):
+def test_run_validation_success():
     """Test run_validation when all files are valid and consistent."""
-    mock_summary.return_value = {"river_miles": [54.0, 53.0]}
-    mock_hydro.return_value = {"mock_key": "mock_value"}
-    mock_processed.return_value = [{"river_mile": 54.0}, {"river_mile": 53.0}]
+    summary = {"river_miles": [54.0, 53.0]}
+    hydro = _hydro()
+    processed = [_rm_entry(54.0), _rm_entry(53.0)]
+    result = _run_validation(summary, hydro, processed)
 
-    config = Config()
-    validator = DataValidator(config)
-
-    result = validator.run_validation()
-
-    assert result["summary"] == mock_summary.return_value
-    assert result["hydrograph"] == mock_hydro.return_value
-    assert result["processed"] == mock_processed.return_value
+    assert result["summary"] == summary
+    assert result["hydrograph"] == hydro
+    assert result["processed"] == processed
     assert result["overall_valid"] is True
 
     assert result["river_mile_consistency"]["all_summary_rms_processed"] is True
@@ -256,39 +269,55 @@ def test_run_validation_success(mock_processed, mock_hydro, mock_summary):
     assert set(result["river_mile_consistency"]["extra_processed_rms"]) == set()
 
 
-@mock.patch.object(DataValidator, "validate_summary_file")
-@mock.patch.object(DataValidator, "validate_hydro_file")
-@mock.patch.object(DataValidator, "validate_processed_files")
-def test_run_validation_inconsistent(mock_processed, mock_hydro, mock_summary):
-    """Test run_validation when files are valid but river miles are inconsistent."""
-    mock_summary.return_value = {"river_miles": [54.0, 53.0]}
-    mock_hydro.return_value = {"mock_key": "mock_value"}
-    mock_processed.return_value = [{"river_mile": 54.0}, {"river_mile": 55.0}]
+def test_run_validation_inconsistent():
+    """Test run_validation when required summary river miles are missing."""
+    result = _run_validation(
+        {"river_miles": [54.0, 53.0]},
+        _hydro(),
+        [_rm_entry(54.0), _rm_entry(55.0)],
+    )
 
-    config = Config()
-    validator = DataValidator(config)
-
-    result = validator.run_validation()
-
-    assert result["overall_valid"] is True
+    assert result["overall_valid"] is False
     assert result["river_mile_consistency"]["all_summary_rms_processed"] is False
     assert set(result["river_mile_consistency"]["missing_processed_rms"]) == {53.0}
     assert set(result["river_mile_consistency"]["extra_processed_rms"]) == {55.0}
 
 
-@mock.patch.object(DataValidator, "validate_summary_file")
-@mock.patch.object(DataValidator, "validate_hydro_file")
-@mock.patch.object(DataValidator, "validate_processed_files")
-def test_run_validation_failure(mock_processed, mock_hydro, mock_summary):
+@pytest.mark.parametrize(
+    "summary_rms, hydro, processed, expected",
+    [
+        (
+            [54.0],
+            _hydro(),
+            [_rm_entry(54.0), _rm_entry(55.0)],
+            True,
+        ),
+        ([54.0], _hydro(False), [_rm_entry(54.0)], False),
+        ([54.0], _hydro(), [_rm_entry(54.0, False)], False),
+        (
+            [54.0],
+            _hydro(),
+            [_rm_entry(54.0), {"file": "RM_53.0.xlsx", "error": "boom"}],
+            False,
+        ),
+    ],
+    ids=[
+        "extra_rms_only_still_valid",
+        "hydro_missing_columns",
+        "processed_missing_columns",
+        "processed_file_error",
+    ],
+)
+def test_run_validation_overall_valid(summary_rms, hydro, processed, expected):
+    """Test overall validity for detailed hydrograph and processed results."""
+    result = _run_validation({"river_miles": summary_rms}, hydro, processed)
+
+    assert result["overall_valid"] is expected
+
+
+def test_run_validation_failure():
     """Test run_validation when files are invalid."""
-    mock_summary.return_value = None
-    mock_hydro.return_value = None
-    mock_processed.return_value = []
-
-    config = Config()
-    validator = DataValidator(config)
-
-    result = validator.run_validation()
+    result = _run_validation(None, None, [])
 
     assert result["overall_valid"] is False
     assert result["river_mile_consistency"] is None
