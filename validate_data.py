@@ -56,6 +56,18 @@ def _print_summary_validation(results: dict, config: Config) -> None:
         print(
             f"  🏞️  River miles: {', '.join(str(rm) for rm in results['summary']['river_miles'])}"
         )
+        offsets_valid = results["summary"].get("offsets_valid") is True
+        offset_icon = "✅" if offsets_valid else "❌"
+        print(f"  {offset_icon} Valid river-mile offsets: {offsets_valid}")
+        invalid_rows = results["summary"].get("invalid_offset_rows") or []
+        if invalid_rows:
+            print(
+                f"  ❌ Invalid offset rows: {', '.join(str(r) for r in invalid_rows)}"
+            )
+        conflicting_rms = results["summary"].get("conflicting_offset_rms") or []
+        if conflicting_rms:
+            conflicts = ", ".join(str(rm) for rm in conflicting_rms)
+            print(f"  ❌ Conflicting offsets for river miles: {conflicts}")
     else:
         print("  ❌ VALIDATION FAILED: Missing or invalid summary data file")
         print(
@@ -137,6 +149,13 @@ def _print_consistency_validation(results: dict) -> None:
         print(
             f"  {status_icon} All summary river miles have processed data: {all_processed}"
         )
+        all_have_offsets = results["river_mile_consistency"][
+            "all_processed_rms_have_summary_offsets"
+        ]
+        offsets_icon = "✅" if all_have_offsets else "❌"
+        print(
+            f"  {offsets_icon} All processed river miles have summary offsets: {all_have_offsets}"
+        )
 
         if results["river_mile_consistency"]["missing_processed_rms"]:
             missing_rms_str = ", ".join(
@@ -150,7 +169,7 @@ def _print_consistency_validation(results: dict) -> None:
                 str(rm)
                 for rm in results["river_mile_consistency"]["extra_processed_rms"]
             )
-            print(f"  ⚠️  Extra processed data for river miles: {extra_rms_str}")  # fmt: skip
+            print(f"  ❌ Extra processed data for river miles: {extra_rms_str}")  # fmt: skip
 
 
 def main() -> int:
