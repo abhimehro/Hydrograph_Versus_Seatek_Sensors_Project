@@ -83,10 +83,10 @@ class DataValidator:
                 continue
             key = float(rm)
             value = float(offset)
-            if key in offsets and offsets[key] != value:
-                if key not in conflicting_rms:
-                    conflicting_rms.append(key)
-            else:
+            has_conflict = key in offsets and offsets[key] != value
+            if has_conflict and key not in conflicting_rms:
+                conflicting_rms.append(key)
+            if not has_conflict:
                 offsets[key] = value
 
         return invalid_rows, conflicting_rms
