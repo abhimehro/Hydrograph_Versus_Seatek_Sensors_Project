@@ -68,8 +68,8 @@ class DataValidator:
 
     def _validate_offset_values(
         self, df: pd.DataFrame
-    ) -> Tuple[List[Any], List[float]]:
-        """Return row indices with invalid offsets and river miles with conflicts."""
+    ) -> Tuple[List[Any], List[float], Dict[float, float]]:
+        """Return invalid rows, conflicting river miles, and valid offsets."""
         river_miles = self._coerce_numeric_series(df["River_Mile"])
         y_offsets = self._coerce_numeric_series(df["Y_Offset"])
 
@@ -83,13 +83,17 @@ class DataValidator:
                 continue
             key = float(rm)
             value = float(offset)
-            has_conflict = key in offsets and offsets[key] != value
-            if has_conflict and key not in conflicting_rms:
-                conflicting_rms.append(key)
-            if not has_conflict:
+            has_conflict = key in conflicting_rms or (
+                key in offsets and offsets[key] != value
+            )
+            if has_conflict:
+                if key not in conflicting_rms:
+                    conflicting_rms.append(key)
+                offsets.pop(key, None)
+            else:
                 offsets[key] = value
 
-        return invalid_rows, conflicting_rms
+        return invalid_rows, conflicting_rms, offsets
 
     def validate_summary_file(self) -> Optional[Dict[str, Any]]:
         """
@@ -138,8 +142,8 @@ class DataValidator:
                     f"Missing values detected in summary data: {missing_values}"
                 )
 
-            invalid_offset_rows, conflicting_offset_rms = self._validate_offset_values(
-                df
+            invalid_offset_rows, conflicting_offset_rms, offsets = (
+                self._validate_offset_values(df)
             )
 
             return {
@@ -154,6 +158,7 @@ class DataValidator:
                 "offsets_valid": not invalid_offset_rows and not conflicting_offset_rms,
                 "invalid_offset_rows": invalid_offset_rows,
                 "conflicting_offset_rms": conflicting_offset_rms,
+                "offset_river_miles": sorted(offsets),
             }
 
         except Exception as e:
@@ -424,6 +429,8 @@ class DataValidator:
             missing_rms = summary_rms - processed_rms
             extra_rms = processed_rms - summary_rms
 
+            summary_offset_rms = set(summary_validation.get("offset_river_miles", []))
+            processed_rms_missing_offsets = processed_rms - summary_offset_rms
             invalid_processed_files = sorted(
                 str(r.get("file"))
                 for r in processed_validation
@@ -433,10 +440,13 @@ class DataValidator:
             river_mile_consistency = {
                 "all_summary_rms_processed": len(missing_rms) == 0,
                 "all_processed_rms_have_summary_offsets": (
-                    len(extra_rms) == 0 and not invalid_processed_files
+                    not processed_rms_missing_offsets and not invalid_processed_files
                 ),
                 "missing_processed_rms": list(missing_rms),
                 "extra_processed_rms": list(extra_rms),
+                "processed_rms_missing_summary_offsets": sorted(
+                    processed_rms_missing_offsets
+                ),
                 "invalid_processed_files": invalid_processed_files,
             }
 

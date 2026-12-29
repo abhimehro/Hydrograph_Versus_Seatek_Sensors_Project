@@ -27,8 +27,14 @@ def _hydro(valid=True):
     return {"sheets": [{"name": "RM_54.0", "required_columns_present": valid}]}
 
 
-def _summary(river_miles, offsets_valid=True):
-    return {"river_miles": river_miles, "offsets_valid": offsets_valid}
+def _summary(river_miles, offsets_valid=True, offset_river_miles=None):
+    if offset_river_miles is None:
+        offset_river_miles = [float(rm) for rm in river_miles]
+    return {
+        "river_miles": river_miles,
+        "offsets_valid": offsets_valid,
+        "offset_river_miles": offset_river_miles,
+    }
 
 
 def _run_validation(summary, hydro, processed):
@@ -104,6 +110,7 @@ def test_validate_summary_file(mock_read_excel, mock_is_symlink):
     assert result["offsets_valid"] is True
     assert result["invalid_offset_rows"] == []
     assert result["conflicting_offset_rms"] == []
+    assert result["offset_river_miles"] == [53.0, 54.0]
 
 
 @mock.patch.object(Path, "is_symlink", return_value=False)
@@ -447,6 +454,20 @@ def test_run_validation_accepts_numeric_string_summary_river_mile():
     assert result["overall_valid"] is True
     assert result["river_mile_consistency"]["missing_processed_rms"] == []
     assert result["river_mile_consistency"]["extra_processed_rms"] == []
+
+
+def test_run_validation_blank_offset_counts_as_missing_coverage():
+    """Test a processed mile with no valid summary offset lacks coverage."""
+    result = _run_validation(
+        _summary([54.0], offsets_valid=False, offset_river_miles=[]),
+        _hydro(),
+        [_rm_entry(54.0)],
+    )
+
+    consistency = result["river_mile_consistency"]
+    assert result["overall_valid"] is False
+    assert consistency["all_processed_rms_have_summary_offsets"] is False
+    assert consistency["processed_rms_missing_summary_offsets"] == [54.0]
 
 
 def test_run_validation_invalid_or_conflicting_offsets_fail():
