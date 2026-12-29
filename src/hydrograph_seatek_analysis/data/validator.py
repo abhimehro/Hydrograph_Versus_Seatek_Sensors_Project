@@ -116,7 +116,9 @@ class DataValidator:
 
             # Optimization: load columns dynamically and validate headers in a single pass using stateless lambda
             df = pd.read_excel(
-                summary_file, usecols=lambda col: col in required_cols, dtype=object
+                summary_file,
+                usecols=lambda col: col in required_cols,
+                dtype={"River_Mile": object, "Y_Offset": object},
             )
             columns = list(df.columns)
 
@@ -125,13 +127,8 @@ class DataValidator:
                 logger.error(f"Missing required columns in summary data: {missing}")
                 return None
 
-            # Check data types
-            if not pd.api.types.is_numeric_dtype(df["River_Mile"]):
-                logger.warning("River_Mile column is not numeric")
-
-            if not pd.api.types.is_numeric_dtype(df["Y_Offset"]):
-                logger.warning("Y_Offset column is not numeric")
-
+            # River_Mile/Y_Offset are loaded as objects to preserve Excel booleans;
+            # _validate_offset_values performs their numeric validation.
             if not pd.api.types.is_numeric_dtype(df["Num_Sensors"]):
                 logger.warning("Num_Sensors column is not numeric")
 
