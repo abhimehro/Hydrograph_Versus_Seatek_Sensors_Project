@@ -53,7 +53,7 @@ class DataValidator:
     @staticmethod
     def _coerce_numeric_series(
         series: pd.Series,
-    ) -> np.ndarray[Any, np.dtype[np.float64]]:
+    ) -> np.ndarray:
         """Coerce numeric-like values, rejecting non-measurement dtypes."""
         if series.dtype.kind in _NON_MEASUREMENT_DTYPE_KINDS:
             return np.full(len(series), np.nan, dtype=np.float64)
@@ -125,12 +125,12 @@ class DataValidator:
             required_cols = {"River_Mile", "Y_Offset", "Num_Sensors"}
 
             # Optimization: load columns dynamically and validate headers in a single pass using stateless lambda
-            df = pd.read_excel(
+            summary_df = pd.read_excel(
                 summary_file,
                 usecols=lambda col: col in required_cols,
                 dtype={"River_Mile": object, "Y_Offset": object},
             )
-            columns = list(df.columns)
+            columns = list(summary_df.columns)
 
             missing = [col for col in required_cols if col not in columns]
             if missing:
@@ -139,26 +139,26 @@ class DataValidator:
 
             # River_Mile/Y_Offset are loaded as objects to preserve Excel booleans;
             # _validate_offset_values performs their numeric validation.
-            if not pd.api.types.is_numeric_dtype(df["Num_Sensors"]):
+            if not pd.api.types.is_numeric_dtype(summary_df["Num_Sensors"]):
                 logger.warning("Num_Sensors column is not numeric")
 
             # Check for missing values
-            missing_values = self._calculate_missing_values(df, required_cols)
+            missing_values = self._calculate_missing_values(summary_df, required_cols)
             if any(missing_values.values()):
                 logger.warning(
                     f"Missing values detected in summary data: {missing_values}"
                 )
 
             invalid_offset_rows, conflicting_offset_rms, offsets = (
-                self._validate_offset_values(df)
+                self._validate_offset_values(summary_df)
             )
 
             return {
                 "file": summary_file.name,
-                "columns": list(df.columns),
-                "rows": len(df),
+                "columns": list(summary_df.columns),
+                "rows": len(summary_df),
                 "required_columns_present": len(missing) == 0,
-                "river_miles": df["River_Mile"]
+                "river_miles": summary_df["River_Mile"]
                 .to_numpy()
                 .tolist(),  # ⚡ Bolt Optimization: Faster Series to list conversion
                 "missing_values": missing_values,  # ⚡ Bolt Optimization: Avoid Series.to_dict() overhead
