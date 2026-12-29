@@ -16,7 +16,11 @@ def _setup_mock_stat(size=1000):
 
 
 def _rm_entry(rm, valid=True):
-    return {"river_mile": rm, "required_columns_present": valid}
+    return {
+        "river_mile": rm,
+        "river_mile_valid": rm is not None,
+        "required_columns_present": valid,
+    }
 
 
 def _hydro(valid=True):
@@ -331,6 +335,7 @@ def test_validate_processed_files_missing_columns(mock_read_excel, mock_is_symli
     assert len(results) == 1
     res = results[0]
     assert res["river_mile"] == 54.0
+    assert res["river_mile_valid"] is True
     assert res["rows"] == 2
     assert res["required_columns_present"] is False
     assert res["sensor_columns"] == []
@@ -407,6 +412,32 @@ def test_run_validation_overall_valid(summary_rms, hydro, processed, expected):
     result = _run_validation(_summary(summary_rms), hydro, processed)
 
     assert result["overall_valid"] is expected
+
+
+def test_run_validation_rejects_unparseable_processed_river_mile():
+    """Test processed files with invalid river-mile filenames fail validation."""
+    result = _run_validation(
+        _summary([54.0]),
+        _hydro(),
+        [
+            _rm_entry(54.0),
+            {
+                "file": "RM_bad.xlsx",
+                "river_mile": None,
+                "river_mile_valid": False,
+                "required_columns_present": True,
+            },
+        ],
+    )
+
+    assert result["overall_valid"] is False
+    assert (
+        result["river_mile_consistency"]["all_processed_rms_have_summary_offsets"]
+        is False
+    )
+    assert result["river_mile_consistency"]["invalid_processed_files"] == [
+        "RM_bad.xlsx"
+    ]
 
 
 def test_run_validation_accepts_numeric_string_summary_river_mile():

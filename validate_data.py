@@ -164,6 +164,13 @@ def _print_consistency_validation(results: dict) -> None:
             )
             print(f"  ❌ Missing processed data for river miles: {missing_rms_str}")
 
+        invalid_files = results["river_mile_consistency"].get(
+            "invalid_processed_files", []
+        )
+        if invalid_files:
+            invalid_files_str = ", ".join(invalid_files)
+            print(f"  ❌ Invalid processed river-mile filenames: {invalid_files_str}")
+
         if results["river_mile_consistency"]["extra_processed_rms"]:
             extra_rms_str = ", ".join(
                 str(rm)

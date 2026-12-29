@@ -298,6 +298,7 @@ class DataValidator:
         return {
             "file": file_path.name,
             "river_mile": river_mile,
+            "river_mile_valid": river_mile is not None,
             "columns": columns,
             "rows": len(df),
             "required_columns_present": len(missing) == 0,
@@ -355,7 +356,11 @@ class DataValidator:
         Returns:
             True if required columns are present and no error was recorded.
         """
-        return "error" not in entry and entry.get("required_columns_present") is True
+        return (
+            "error" not in entry
+            and entry.get("required_columns_present") is True
+            and entry.get("river_mile_valid", True) is True
+        )
 
     def _compute_overall_valid(self, results: Dict[str, Any]) -> bool:
         """
@@ -419,11 +424,20 @@ class DataValidator:
             missing_rms = summary_rms - processed_rms
             extra_rms = processed_rms - summary_rms
 
+            invalid_processed_files = sorted(
+                str(r.get("file"))
+                for r in processed_validation
+                if r.get("river_mile_valid") is False
+            )
+
             river_mile_consistency = {
                 "all_summary_rms_processed": len(missing_rms) == 0,
-                "all_processed_rms_have_summary_offsets": len(extra_rms) == 0,
+                "all_processed_rms_have_summary_offsets": (
+                    len(extra_rms) == 0 and not invalid_processed_files
+                ),
                 "missing_processed_rms": list(missing_rms),
                 "extra_processed_rms": list(extra_rms),
+                "invalid_processed_files": invalid_processed_files,
             }
 
         results: Dict[str, Any] = {
