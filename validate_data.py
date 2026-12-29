@@ -42,36 +42,53 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
+def _print_summary_details(summary: dict) -> None:
+    """Print valid summary file details."""
+    print(f"  ✅ File: {summary['file']}")
+    print(f"  📊 Rows: {summary['rows']:,}")
+    print(f"  📑 Columns: {', '.join(summary['columns'])}")
+    req_icon = "✅" if summary["required_columns_present"] else "❌"
+    print(
+        f"  {req_icon} Required columns present: {summary['required_columns_present']}"
+    )
+    print(f"  🏞️  River miles: {', '.join(str(rm) for rm in summary['river_miles'])}")
+    offsets_valid = summary.get("offsets_valid") is True
+    offset_icon = "✅" if offsets_valid else "❌"
+    print(f"  {offset_icon} Valid river-mile offsets: {offsets_valid}")
+    invalid_rows = summary.get("invalid_offset_rows") or []
+    if invalid_rows:
+        print(f"  ❌ Invalid offset rows: {', '.join(str(r) for r in invalid_rows)}")
+    conflicting_rms = summary.get("conflicting_offset_rms") or []
+    if conflicting_rms:
+        conflicts = ", ".join(str(rm) for rm in conflicting_rms)
+        print(f"  ❌ Conflicting offsets for river miles: {conflicts}")
+
+
 def _print_summary_validation(results: dict, config: Config) -> None:
     """Print summary file validation results."""
     print(" 📋 SUMMARY FILE ".center(51, "="))
     if results["summary"]:
-        print(f"  ✅ File: {results['summary']['file']}")
-        print(f"  📊 Rows: {results['summary']['rows']:,}")
-        print(f"  📑 Columns: {', '.join(results['summary']['columns'])}")
-        req_icon = "✅" if results["summary"]["required_columns_present"] else "❌"
-        print(
-            f"  {req_icon} Required columns present: {results['summary']['required_columns_present']}"
-        )
-        print(
-            f"  🏞️  River miles: {', '.join(str(rm) for rm in results['summary']['river_miles'])}"
-        )
-        offsets_valid = results["summary"].get("offsets_valid") is True
-        offset_icon = "✅" if offsets_valid else "❌"
-        print(f"  {offset_icon} Valid river-mile offsets: {offsets_valid}")
-        invalid_rows = results["summary"].get("invalid_offset_rows") or []
-        if invalid_rows:
-            print(
-                f"  ❌ Invalid offset rows: {', '.join(str(r) for r in invalid_rows)}"
-            )
-        conflicting_rms = results["summary"].get("conflicting_offset_rms") or []
-        if conflicting_rms:
-            conflicts = ", ".join(str(rm) for rm in conflicting_rms)
-            print(f"  ❌ Conflicting offsets for river miles: {conflicts}")
+        _print_summary_details(results["summary"])
     else:
         print("  ❌ VALIDATION FAILED: Missing or invalid summary data file")
         print(
             f"     💡 Please ensure '{config.summary_file.name}' is in the '{config.summary_file.parent}' directory."
+        )
+
+
+def _print_hydro_sheet(sheet: dict) -> None:
+    """Print one hydrograph sheet validation result."""
+    print(f"\n  📄 Sheet: {sheet['name']}")
+    print(f"    📊 Rows: {sheet['rows']:,}")
+    req_icon = "✅" if sheet["required_columns_present"] else "❌"
+    print(
+        f"    {req_icon}  Required columns present: {sheet['required_columns_present']}"
+    )
+    if sheet["years"]:
+        print(f"    📅 Years: {', '.join(str(y) for y in sheet['years'])}")
+    if sheet["time_range"]:
+        print(
+            f"    ⏱️  Time range: {float(sheet['time_range'][0]):,.0f} to {float(sheet['time_range'][1]):,.0f}"
         )
 
 
@@ -83,24 +100,37 @@ def _print_hydrograph_validation(results: dict, config: Config) -> None:
         print(
             f"  📑 River mile sheets: {', '.join(results['hydrograph']['river_mile_sheets'])}"
         )
-
         for sheet in results["hydrograph"]["sheets"]:
-            print(f"\n  📄 Sheet: {sheet['name']}")
-            print(f"    📊 Rows: {sheet['rows']:,}")
-            req_icon = "✅" if sheet["required_columns_present"] else "❌"
-            print(
-                f"    {req_icon}  Required columns present: {sheet['required_columns_present']}"
-            )
-            if sheet["years"]:
-                print(f"    📅 Years: {', '.join(str(y) for y in sheet['years'])}")
-            if sheet["time_range"]:
-                print(
-                    f"    ⏱️  Time range: {float(sheet['time_range'][0]):,.0f} to {float(sheet['time_range'][1]):,.0f}"
-                )
+            _print_hydro_sheet(sheet)
     else:
         print("  ❌ VALIDATION FAILED: Missing or invalid hydrograph data file")
         print(
             f"     💡 Please ensure '{config.hydro_file.name}' is in the '{config.hydro_file.parent}' directory."
+        )
+
+
+def _print_processed_file_result(file_result: dict) -> None:
+    """Print one processed file validation result."""
+    if "error" in file_result:
+        print(f"  ❌ File: {file_result['file']} - ERROR: {file_result['error']}")
+        return
+
+    print(f"\n  ✅ File: {file_result['file']}")
+    print(f"    🏞️  River mile: {file_result['river_mile']}")
+    print(f"    📊 Rows: {file_result['rows']:,}")
+    req_icon = "✅" if file_result["required_columns_present"] else "❌"
+    print(
+        f"    {req_icon}  Required columns present: {file_result['required_columns_present']}"
+    )
+    print(f"    📡 Sensor columns: {', '.join(file_result['sensor_columns'])}")
+
+    if file_result["year_range"]:
+        print(
+            f"    📅 Year range: {file_result['year_range'][0]} to {file_result['year_range'][1]}"
+        )
+    if file_result["time_range"]:
+        print(
+            f"    ⏱️  Time range: {file_result['time_range'][0]:,.0f} to {file_result['time_range'][1]:,.0f}"
         )
 
 
@@ -109,29 +139,7 @@ def _print_processed_validation(results: dict) -> None:
     print("\n" + " ⚙️  PROCESSED FILES ".center(51, "="))
     if results["processed"]:
         for file_result in results["processed"]:
-            if "error" in file_result:
-                print(
-                    f"  ❌ File: {file_result['file']} - ERROR: {file_result['error']}"
-                )
-                continue
-
-            print(f"\n  ✅ File: {file_result['file']}")
-            print(f"    🏞️  River mile: {file_result['river_mile']}")
-            print(f"    📊 Rows: {file_result['rows']:,}")
-            req_icon = "✅" if file_result["required_columns_present"] else "❌"
-            print(
-                f"    {req_icon}  Required columns present: {file_result['required_columns_present']}"
-            )
-            print(f"    📡 Sensor columns: {', '.join(file_result['sensor_columns'])}")
-
-            if file_result["year_range"]:
-                print(
-                    f"    📅 Year range: {file_result['year_range'][0]} to {file_result['year_range'][1]}"
-                )
-            if file_result["time_range"]:
-                print(
-                    f"    ⏱️  Time range: {file_result['time_range'][0]:,.0f} to {file_result['time_range'][1]:,.0f}"
-                )
+            _print_processed_file_result(file_result)
     else:
         print("  ⚠️  No processed files found in the output directory.")
         print(
