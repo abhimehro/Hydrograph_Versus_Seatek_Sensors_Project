@@ -1,7 +1,9 @@
 """Tests for the data processor module."""
 
 import tempfile
+import warnings
 from pathlib import Path
+from typing import Any, cast
 from unittest import mock
 
 import numpy as np
@@ -198,6 +200,21 @@ def test_convert_to_navd88_missing_offset_raises():
         processor.convert_to_navd88(data, "Sensor_1", 53.0)
 
 
+def test_get_offset_bad_rm_type() -> None:
+    """Test non-numeric river mile values propagate conversion errors."""
+    config = Config()
+    summary_data = pd.DataFrame(
+        {"River_Mile": [54.0], "Y_Offset": [10.5], "Num_Sensors": [2]}
+    )
+    processor = SeatekDataProcessor(
+        data_dir=config.processed_dir, summary_data=summary_data, config=config
+    )
+    data = pd.DataFrame({"Sensor_1": [5.0]})
+
+    with pytest.raises(TypeError):
+        processor.convert_to_navd88(data, "Sensor_1", cast(Any, None))
+
+
 def test_setup_offsets_coerces_string_values():
     """Test offset setup coerces numeric strings to floats."""
     config = Config()
@@ -233,7 +250,14 @@ def test_setup_offsets_coerces_string_values():
         ([54.0], [True]),
         ([54.0], pd.Series([True], dtype=object)),
         ([54.0], pd.Series(pd.to_datetime(["2020-01-01"]))),
+        (
+            [54.0],
+            pd.Series(pd.to_datetime(["2020-01-01"]).tz_localize("UTC")),
+        ),
         ([54.0], pd.Series(pd.to_timedelta([1], unit="s"))),
+        ([54.0], pd.Series([True], dtype="boolean")),
+        ([54.0], pd.Series([10.5 + 2j])),
+        ([54.0], pd.Series([10.5 + 2j], dtype=object)),
     ],
 )
 def test_setup_offsets_rejects_invalid_values(river_miles, y_offsets):
@@ -247,10 +271,12 @@ def test_setup_offsets_rejects_invalid_values(river_miles, y_offsets):
         }
     )
 
-    with pytest.raises(ValueError, match="non-numeric or non-finite"):
-        SeatekDataProcessor(
-            data_dir=config.processed_dir, summary_data=summary_data, config=config
-        )
+    with warnings.catch_warnings():
+        warnings.filterwarnings("error", category=np.exceptions.ComplexWarning)
+        with pytest.raises(ValueError, match="non-numeric or non-finite"):
+            SeatekDataProcessor(
+                data_dir=config.processed_dir, summary_data=summary_data, config=config
+            )
 
 
 def test_setup_offsets_conflicting_duplicates_raise():
