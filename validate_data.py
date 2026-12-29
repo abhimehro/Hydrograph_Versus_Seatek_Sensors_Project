@@ -140,6 +140,13 @@ def _print_processed_validation(results: dict) -> None:
         )
 
 
+def _print_consistency_list(label: str, values: list) -> None:
+    """Print a nonempty river-mile consistency list."""
+    if values:
+        values_str = ", ".join(str(value) for value in values)
+        print(f"  ❌ {label}: {values_str}")
+
+
 def _print_consistency_validation(results: dict) -> None:
     """Print river mile consistency validation results."""
     if results["river_mile_consistency"]:
@@ -157,36 +164,23 @@ def _print_consistency_validation(results: dict) -> None:
             f"  {offsets_icon} All processed river miles have summary offsets: {all_have_offsets}"
         )
 
-        if results["river_mile_consistency"]["missing_processed_rms"]:
-            missing_rms_str = ", ".join(
-                str(rm)
-                for rm in results["river_mile_consistency"]["missing_processed_rms"]
-            )
-            print(f"  ❌ Missing processed data for river miles: {missing_rms_str}")
-
-        missing_offsets = results["river_mile_consistency"].get(
-            "processed_rms_missing_summary_offsets", []
+        consistency = results["river_mile_consistency"]
+        _print_consistency_list(
+            "Missing processed data for river miles",
+            consistency["missing_processed_rms"],
         )
-        if missing_offsets:
-            missing_offsets_str = ", ".join(str(rm) for rm in missing_offsets)
-            print(
-                "  ❌ Processed river miles missing summary offsets: "
-                f"{missing_offsets_str}"
-            )
-
-        invalid_files = results["river_mile_consistency"].get(
-            "invalid_processed_files", []
+        _print_consistency_list(
+            "Processed river miles missing summary offsets",
+            consistency.get("processed_rms_missing_summary_offsets", []),
         )
-        if invalid_files:
-            invalid_files_str = ", ".join(invalid_files)
-            print(f"  ❌ Invalid processed river-mile filenames: {invalid_files_str}")
-
-        if results["river_mile_consistency"]["extra_processed_rms"]:
-            extra_rms_str = ", ".join(
-                str(rm)
-                for rm in results["river_mile_consistency"]["extra_processed_rms"]
-            )
-            print(f"  ❌ Extra processed data for river miles: {extra_rms_str}")  # fmt: skip
+        _print_consistency_list(
+            "Invalid processed river-mile filenames",
+            consistency.get("invalid_processed_files", []),
+        )
+        _print_consistency_list(
+            "Extra processed data for river miles",
+            consistency["extra_processed_rms"],
+        )
 
 
 def main() -> int:

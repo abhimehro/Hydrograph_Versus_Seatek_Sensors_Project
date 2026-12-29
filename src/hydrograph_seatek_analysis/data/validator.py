@@ -77,23 +77,22 @@ class DataValidator:
         invalid_rows = df.index[invalid].tolist()
 
         offsets: Dict[float, float] = {}
-        conflicting_rms: List[float] = []
+        conflicting_rm_set: set[float] = set()
         for rm, offset in zip(river_miles, y_offsets):
             if not (np.isfinite(rm) and np.isfinite(offset)):
                 continue
             key = float(rm)
             value = float(offset)
-            has_conflict = key in conflicting_rms or (
+            has_conflict = key in conflicting_rm_set or (
                 key in offsets and offsets[key] != value
             )
             if has_conflict:
-                if key not in conflicting_rms:
-                    conflicting_rms.append(key)
+                conflicting_rm_set.add(key)
                 offsets.pop(key, None)
             else:
                 offsets[key] = value
 
-        return invalid_rows, conflicting_rms, offsets
+        return invalid_rows, sorted(conflicting_rm_set), offsets
 
     def validate_summary_file(self) -> Optional[Dict[str, Any]]:
         """
