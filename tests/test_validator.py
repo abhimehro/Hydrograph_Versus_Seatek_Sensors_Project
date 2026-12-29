@@ -136,6 +136,24 @@ def test_validate_summary_file_missing_columns(mock_read_excel, mock_is_symlink)
     assert result is None
 
 
+def test_validate_summary_file_excel_mixed_boolean_offset(tmp_path):
+    """Test mixed Excel boolean/numeric offsets keep boolean cells invalid."""
+    config = Config(base_dir=tmp_path)
+    pd.DataFrame(
+        {
+            "River_Mile": [54.0, 55.0],
+            "Y_Offset": [True, 10.5],
+            "Num_Sensors": [1, 1],
+        }
+    ).to_excel(config.summary_file, index=False)
+
+    result = DataValidator(config).validate_summary_file()
+
+    assert result is not None
+    assert result["offsets_valid"] is False
+    assert result["invalid_offset_rows"] == [0]
+
+
 @mock.patch.object(Path, "is_symlink", return_value=False)
 @mock.patch("pandas.read_excel")
 def test_validate_summary_file_invalid_offset(mock_read_excel, mock_is_symlink):

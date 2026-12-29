@@ -111,7 +111,9 @@ class DataValidator:
             required_cols = {"River_Mile", "Y_Offset", "Num_Sensors"}
 
             # Optimization: load columns dynamically and validate headers in a single pass using stateless lambda
-            df = pd.read_excel(summary_file, usecols=lambda col: col in required_cols)
+            df = pd.read_excel(
+                summary_file, usecols=lambda col: col in required_cols, dtype=object
+            )
             columns = list(df.columns)
 
             missing = [col for col in required_cols if col not in columns]
