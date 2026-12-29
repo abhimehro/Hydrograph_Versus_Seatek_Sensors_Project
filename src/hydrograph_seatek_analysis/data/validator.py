@@ -8,7 +8,6 @@ import logging
 from typing import Any, Callable, Dict, List, Optional, Tuple, cast
 
 import numpy as np
-import numpy.typing as npt
 import pandas as pd
 
 from ..core.config import Config
@@ -52,7 +51,9 @@ class DataValidator:
         return {col: np.count_nonzero(pd.isna(df[col].to_numpy())) for col in columns}
 
     @staticmethod
-    def _coerce_numeric_series(series: pd.Series) -> npt.NDArray[np.float64]:
+    def _coerce_numeric_series(
+        series: pd.Series,
+    ) -> np.ndarray[Any, np.dtype[np.float64]]:
         """Coerce numeric-like values, rejecting non-measurement dtypes."""
         if series.dtype.kind in _NON_MEASUREMENT_DTYPE_KINDS:
             return np.full(len(series), np.nan, dtype=np.float64)
@@ -66,33 +67,43 @@ class DataValidator:
             )
         return pd.to_numeric(series, errors="coerce").to_numpy(dtype=np.float64)
 
+    @staticmethod
+    def _record_offset(
+        offsets: dict[float, float],
+        conflicting_rms: set[float],
+        river_mile: float,
+        offset: float,
+    ) -> None:
+        """Record a valid offset unless it conflicts with an existing value."""
+        has_conflict = river_mile in conflicting_rms or (
+            river_mile in offsets and offsets[river_mile] != offset
+        )
+        if has_conflict:
+            conflicting_rms.add(river_mile)
+            offsets.pop(river_mile, None)
+        else:
+            offsets[river_mile] = offset
+
     def _validate_offset_values(
-        self, df: pd.DataFrame
-    ) -> Tuple[List[Any], List[float], Dict[float, float]]:
+        self, summary_df: pd.DataFrame
+    ) -> tuple[list[Any], list[float], dict[float, float]]:
         """Return invalid rows, conflicting river miles, and valid offsets."""
-        river_miles = self._coerce_numeric_series(df["River_Mile"])
-        y_offsets = self._coerce_numeric_series(df["Y_Offset"])
+        river_miles = self._coerce_numeric_series(summary_df["River_Mile"])
+        y_offsets = self._coerce_numeric_series(summary_df["Y_Offset"])
 
         invalid = ~(np.isfinite(river_miles) & np.isfinite(y_offsets))
-        invalid_rows = df.index[invalid].tolist()
+        invalid_rows = summary_df.index[invalid].tolist()
 
-        offsets: Dict[float, float] = {}
-        conflicting_rm_set: set[float] = set()
-        for rm, offset in zip(river_miles, y_offsets):
-            if not (np.isfinite(rm) and np.isfinite(offset)):
+        offsets: dict[float, float] = {}
+        conflicting_rms: set[float] = set()
+        for river_mile, offset in zip(river_miles, y_offsets):
+            if not (np.isfinite(river_mile) and np.isfinite(offset)):
                 continue
-            key = float(rm)
-            value = float(offset)
-            has_conflict = key in conflicting_rm_set or (
-                key in offsets and offsets[key] != value
+            self._record_offset(
+                offsets, conflicting_rms, float(river_mile), float(offset)
             )
-            if has_conflict:
-                conflicting_rm_set.add(key)
-                offsets.pop(key, None)
-            else:
-                offsets[key] = value
 
-        return invalid_rows, sorted(conflicting_rm_set), offsets
+        return invalid_rows, sorted(conflicting_rms), offsets
 
     def validate_summary_file(self) -> Optional[Dict[str, Any]]:
         """

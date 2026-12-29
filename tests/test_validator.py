@@ -109,7 +109,7 @@ def test_validate_summary_file(mock_read_excel, mock_is_symlink):
     assert result["river_miles"] == [54.0, 53.0]
     assert result["offsets_valid"] is True
     assert result["invalid_offset_rows"] == []
-    assert result["conflicting_offset_rms"] == []
+    assert not result["conflicting_offset_rms"]
     assert result["offset_river_miles"] == [53.0, 54.0]
 
 
@@ -147,7 +147,7 @@ def test_validate_summary_file_missing_columns(mock_read_excel, mock_is_symlink)
     assert result is None
 
 
-def test_validate_summary_file_excel_mixed_boolean_offset(tmp_path):
+def test_excel_boolean_offset(tmp_path):
     """Test mixed Excel boolean/numeric offsets keep boolean cells invalid."""
     config = Config(base_dir=tmp_path)
     pd.DataFrame(
@@ -167,7 +167,7 @@ def test_validate_summary_file_excel_mixed_boolean_offset(tmp_path):
 
 @mock.patch.object(Path, "is_symlink", return_value=False)
 @mock.patch("pandas.read_excel")
-def test_validate_summary_file_invalid_offset(mock_read_excel, mock_is_symlink):
+def test_invalid_offset(mock_read_excel, _mock_is_symlink):
     """Test invalid Y_Offset values are reported and invalidate the summary."""
     result = _validate_summary_with_df(
         mock_read_excel,
@@ -183,12 +183,12 @@ def test_validate_summary_file_invalid_offset(mock_read_excel, mock_is_symlink):
     assert result is not None
     assert result["offsets_valid"] is False
     assert result["invalid_offset_rows"] == [0]
-    assert result["conflicting_offset_rms"] == []
+    assert not result["conflicting_offset_rms"]
 
 
 @mock.patch.object(Path, "is_symlink", return_value=False)
 @mock.patch("pandas.read_excel")
-def test_validate_summary_file_conflicting_offsets(mock_read_excel, mock_is_symlink):
+def test_conflicting_offsets(mock_read_excel, _mock_is_symlink):
     """Test duplicate river miles with conflicting offsets invalidate the summary."""
     result = _validate_summary_with_df(
         mock_read_excel,
@@ -421,7 +421,7 @@ def test_run_validation_overall_valid(summary_rms, hydro, processed, expected):
     assert result["overall_valid"] is expected
 
 
-def test_run_validation_rejects_unparseable_processed_river_mile():
+def test_bad_processed_filename():
     """Test processed files with invalid river-mile filenames fail validation."""
     result = _run_validation(
         _summary([54.0]),
@@ -437,17 +437,14 @@ def test_run_validation_rejects_unparseable_processed_river_mile():
         ],
     )
 
+    consistency = result["river_mile_consistency"]
+    offsets_key = "all_processed_rms_have_summary_offsets"
     assert result["overall_valid"] is False
-    assert (
-        result["river_mile_consistency"]["all_processed_rms_have_summary_offsets"]
-        is False
-    )
-    assert result["river_mile_consistency"]["invalid_processed_files"] == [
-        "RM_bad.xlsx"
-    ]
+    assert consistency[offsets_key] is False
+    assert consistency["invalid_processed_files"] == ["RM_bad.xlsx"]
 
 
-def test_run_validation_accepts_numeric_string_summary_river_mile():
+def test_numeric_string_rm():
     """Test numeric-string summary river miles match processed float river miles."""
     result = _run_validation(_summary(["54.0"]), _hydro(), [_rm_entry(54.0)])
 
@@ -456,7 +453,7 @@ def test_run_validation_accepts_numeric_string_summary_river_mile():
     assert result["river_mile_consistency"]["extra_processed_rms"] == []
 
 
-def test_run_validation_blank_offset_counts_as_missing_coverage():
+def test_blank_offset_no_coverage():
     """Test a processed mile with no valid summary offset lacks coverage."""
     result = _run_validation(
         _summary([54.0], offsets_valid=False, offset_river_miles=[]),
@@ -470,7 +467,7 @@ def test_run_validation_blank_offset_counts_as_missing_coverage():
     assert consistency["processed_rms_missing_summary_offsets"] == [54.0]
 
 
-def test_run_validation_invalid_or_conflicting_offsets_fail():
+def test_bad_offsets_fail():
     """Test invalid or conflicting summary offsets make validation fail."""
     result = _run_validation(
         _summary([54.0], offsets_valid=False),
