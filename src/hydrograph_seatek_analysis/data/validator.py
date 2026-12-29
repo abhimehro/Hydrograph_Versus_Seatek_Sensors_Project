@@ -420,7 +420,7 @@ class DataValidator:
             )
             summary_rms = {float(rm) for rm in summary_rm_values if np.isfinite(rm)}
             processed_rms = {
-                r.get("river_mile")
+                float(r["river_mile"])
                 for r in processed_validation
                 if r.get("river_mile") is not None
             }
@@ -429,7 +429,9 @@ class DataValidator:
             missing_rms = summary_rms - processed_rms
             extra_rms = processed_rms - summary_rms
 
-            summary_offset_rms = set(summary_validation.get("offset_river_miles", []))
+            summary_offset_rms = {
+                float(rm) for rm in summary_validation.get("offset_river_miles", [])
+            }
             processed_rms_missing_offsets = processed_rms - summary_offset_rms
             invalid_processed_files = sorted(
                 str(r.get("file"))
