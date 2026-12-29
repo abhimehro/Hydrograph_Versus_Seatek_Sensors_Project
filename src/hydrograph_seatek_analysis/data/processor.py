@@ -19,12 +19,7 @@ from ..utils.security import validate_file_size
 
 logger = logging.getLogger(__name__)
 
-_NON_MEASUREMENT_DTYPE_CHECKS = (
-    pd.api.types.is_bool_dtype,
-    pd.api.types.is_datetime64_any_dtype,
-    pd.api.types.is_timedelta64_dtype,
-    pd.api.types.is_complex_dtype,
-)
+_NON_MEASUREMENT_DTYPE_KINDS = frozenset("bMmc")
 
 
 @dataclass
@@ -214,7 +209,7 @@ class SeatekDataProcessor:
     def _coerce_numeric_column(self, column: str) -> npt.NDArray[np.float64]:
         """Coerce a summary column to floats, mapping non-measurement values to NaN."""
         series = self.summary_data[column]
-        if any(check(series) for check in _NON_MEASUREMENT_DTYPE_CHECKS):
+        if series.dtype.kind in _NON_MEASUREMENT_DTYPE_KINDS:
             return np.full(len(series), np.nan, dtype=np.float64)
         if pd.api.types.is_object_dtype(series):
             series = series.mask(
@@ -260,10 +255,10 @@ class SeatekDataProcessor:
         """
         try:
             return self.offsets[float(river_mile)]
-        except KeyError as e:
+        except KeyError as err:
             raise ValueError(
                 f"No Y_Offset found in summary data for River Mile {river_mile}"
-            ) from e
+            ) from err
 
     def convert_to_navd88(
         self, data: pd.DataFrame, sensor: str, river_mile: float, copy: bool = True
