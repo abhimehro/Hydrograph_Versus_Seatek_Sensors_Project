@@ -2,12 +2,15 @@
 # One-time setup (e.g., install system tools, global CLIs).
 initialize: |
   python3 -m ensurepip --upgrade
-  python3 -m pip install --user --upgrade pip setuptools wheel
+  PIP_USER_FLAG=$(python3 -c 'import sys; print("" if sys.prefix != sys.base_prefix else "--user")')
+  python3 -m pip install $PIP_USER_FLAG --upgrade pip setuptools wheel
 
 # Install project dependencies (runs during builds, surfaced to agent at session start).
 maintenance: |
-  python3 -m pip install --user -r requirements-ci.txt
-  python3 -m pip install --user -e .
+  # --user is rejected inside a virtualenv (e.g. ~/.venv-pc on macOS).
+  PIP_USER_FLAG=$(python3 -c 'import sys; print("" if sys.prefix != sys.base_prefix else "--user")')
+  python3 -m pip install $PIP_USER_FLAG -r requirements-ci.txt
+  python3 -m pip install $PIP_USER_FLAG -e .
 
 knowledge:
   - name: test
