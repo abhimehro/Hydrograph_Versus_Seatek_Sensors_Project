@@ -160,8 +160,9 @@ a fully resolved environment. CI runs the parity check before installs.
 1. Place your data files in the appropriate directories:
    - **Raw Data**: `data/raw/Data_Summary.xlsx`
      `data/raw/Hydrograph_Seatek_Data.xlsx`
-     - Each `data/processed/RM_*.xlsx` river mile must have a row here with
-       numeric `River_Mile` and `Y_Offset`; processing fails without a valid offset.
+     - Each `data/processed/RM_*.xlsx` river mile with readings to convert must
+       have a row here with numeric `River_Mile` and `Y_Offset`; converting its
+       readings fails without a valid offset.
 
    - **Processed Data**: `data/processed/RM_*.xlsx`
      Every `RM_*.xlsx` file must load. If any file fails, the processor logs
