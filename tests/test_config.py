@@ -129,8 +129,8 @@ class TestConfigBaseDir(unittest.TestCase):
             cwd.mkdir()
             for value in ("", None):
                 with self.subTest(value=value):
-                    with patch.dict(os.environ, {"HYDROGRAPH_BASE_DIR": str(env_path)}), patch.object(
-                        Path, "cwd", return_value=cwd
-                    ):
-                        config = Config.from_dict({"base_dir": value})
+                    env = {"HYDROGRAPH_BASE_DIR": str(env_path)}
+                    with patch.dict(os.environ, env):
+                        with patch.object(Path, "cwd", return_value=cwd):
+                            config = Config.from_dict({"base_dir": value})
                     self.assertEqual(config.base_dir, cwd)
