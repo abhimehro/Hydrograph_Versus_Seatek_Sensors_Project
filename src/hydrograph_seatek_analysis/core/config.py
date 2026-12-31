@@ -82,8 +82,9 @@ class Config:
         chart_dict = config_dict.pop("chart_settings", {})
         chart_settings = ChartSettings(**chart_dict) if chart_dict else ChartSettings()
 
-        # Omit base_dir when the caller did not set one. Passing None skips
-        # the field default, which is what reads HYDROGRAPH_BASE_DIR.
+        # Only an omitted base_dir uses the field default_factory, which reads
+        # HYDROGRAPH_BASE_DIR. Supplied empty values keep the previous cwd fallback.
+        has_base_dir = "base_dir" in config_dict
         base_dir = config_dict.pop("base_dir", None)
         kwargs: dict[str, Any] = {
             "navd88_constants": navd_constants,
@@ -91,4 +92,6 @@ class Config:
         }
         if base_dir:
             kwargs["base_dir"] = Path(base_dir)
+        elif has_base_dir:
+            kwargs["base_dir"] = Path.cwd()
         return cls(**kwargs)
