@@ -91,3 +91,13 @@ def test_config_from_dict():
     assert config.chart_settings.figure_size == (10, 6)
     assert config.chart_settings.font_family == "Times"
     assert config.chart_settings.font_size == 12
+
+
+def test_config_from_dict_omitted_base_uses_env(monkeypatch, tmp_path):
+    """An omitted base_dir follows HYDROGRAPH_BASE_DIR, same as Config()."""
+    monkeypatch.setenv("HYDROGRAPH_BASE_DIR", str(tmp_path))
+
+    config = Config.from_dict({})
+
+    assert config.base_dir == tmp_path
+    assert config.processed_dir == tmp_path / "data" / "processed"
