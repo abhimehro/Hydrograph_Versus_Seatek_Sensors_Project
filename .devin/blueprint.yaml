@@ -9,15 +9,15 @@ initialize:
   # checksum-verified Linux binary and make it authoritative on PATH.
   - run: |
       set -euo pipefail
-      NODE_VERSION="v22.18.0"
+      NODE_VERSION="v22.24.0"
       case "$(uname -m)" in
         x86_64|amd64)
           NODE_ARCH="x64"
-          NODE_SHA256="c1bfeecf1d7404fa74728f9db72e697decbd8119ccc6f5a294d795756dfcfca7"
+          NODE_SHA256="d97f6cf3dcda8aac8401ffc168b0e6b6debb387a10816752e40e4bc88de33fa2"
           ;;
         aarch64|arm64)
           NODE_ARCH="arm64"
-          NODE_SHA256="04fca1b9afecf375f26b41d65d52aa1703a621abea5a8948c7d1e351e85edade"
+          NODE_SHA256="2c80687029b236cb3db838be270e061391b6cee0bf32ac9aa303a3f15c405152"
           ;;
         *)
           echo "Unsupported Linux architecture for Node.js: $(uname -m)" >&2
