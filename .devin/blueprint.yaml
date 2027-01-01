@@ -5,11 +5,76 @@ initialize:
       python3 -m ensurepip --upgrade
       PIP_USER_FLAG=$(python3 -c 'import sys; print("" if sys.prefix != sys.base_prefix else "--user")')
       python3 -m pip install ${PIP_USER_FLAG:+"$PIP_USER_FLAG"} --upgrade pip setuptools wheel
-  # GitNexus requires Node ^22.18.0 or >=24.11.0. setup-node handles the
-  # platform-specific download and persists node/npm/npx on PATH.
-  - uses: github.com/actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-    with:
-      node-version: "22.18.0"
+  # GitNexus requires Node ^22.18.0 or >=24.11.0. Install the pinned
+  # checksum-verified Linux binary and make it authoritative on PATH.
+  - run: |
+      set -euo pipefail
+      NODE_VERSION="v22.18.0"
+      case "$(uname -m)" in
+        x86_64|amd64)
+          NODE_ARCH="x64"
+          NODE_SHA256="c1bfeecf1d7404fa74728f9db72e697decbd8119ccc6f5a294d795756dfcfca7"
+          ;;
+        aarch64|arm64)
+          NODE_ARCH="arm64"
+          NODE_SHA256="04fca1b9afecf375f26b41d65d52aa1703a621abea5a8948c7d1e351e85edade"
+          ;;
+        *)
+          echo "Unsupported Linux architecture for Node.js: $(uname -m)" >&2
+          exit 1
+          ;;
+      esac
+      NODE_DIST="node-${NODE_VERSION}-linux-${NODE_ARCH}"
+      NODE_DIR="$HOME/.local/${NODE_DIST}"
+      if [ "$("$NODE_DIR/bin/node" --version 2>/dev/null || true)" != "$NODE_VERSION" ]; then
+        rm -rf -- "$NODE_DIR"
+        mkdir -p "$NODE_DIR"
+        NODE_TMP="$(mktemp -d)"
+        trap 'rm -rf "$NODE_TMP"' EXIT
+        NODE_ARCHIVE="$NODE_TMP/${NODE_DIST}.tar.xz"
+        curl -fsSL "https://nodejs.org/dist/${NODE_VERSION}/${NODE_DIST}.tar.xz" -o "$NODE_ARCHIVE"
+        printf '%s  %s\n' "$NODE_SHA256" "$NODE_ARCHIVE" | sha256sum -c -
+        tar -xJf "$NODE_ARCHIVE" -C "$NODE_DIR" --strip-components=1
+      fi
+      mkdir -p "$HOME/.local/bin"
+      ln -sf "$NODE_DIR/bin/node" "$HOME/.local/bin/node"
+      ln -sf "$NODE_DIR/bin/npm" "$HOME/.local/bin/npm"
+      ln -sf "$NODE_DIR/bin/npx" "$HOME/.local/bin/npx"
+      export PATH="$HOME/.local/bin:$PATH"
+      test "$(node --version)" = "$NODE_VERSION"
+      npm --version >/dev/null
+      npx --version >/dev/null
+      ENVRC=${ENVRC:?ENVRC must be set by the Devin session harness} || exit 1
+      python3 - "$ENVRC" "$HOME/.local/bin" "$PATH" <<'PY'
+      import shlex
+      import sys
+      from pathlib import Path
+
+      envrc = Path(sys.argv[1])
+      bin_dir, inherited_path = sys.argv[2:]
+      entries = [entry for entry in inherited_path.split(":") if entry and entry != bin_dir]
+      required_path = "PATH=" + shlex.quote(":".join([bin_dir, *entries]))
+      existing = envrc.read_text() if envrc.exists() else ""
+      lines = []
+      for line in existing.splitlines(keepends=True):
+          if line.startswith("PATH="):
+              value = line[5:].rstrip("\n")
+              try:
+                  parts = shlex.split(value, comments=True)
+                  if len(parts) == 1:
+                      value = parts[0]
+              except ValueError:
+                  pass
+              if bin_dir in value.split(":"):
+                  continue
+          lines.append(line)
+      updated = "".join(lines)
+      if updated and not updated.endswith("\n"):
+          updated += "\n"
+      updated += required_path + "\n"
+      if updated != existing:
+          envrc.write_text(updated)
+      PY
 
 # Install project dependencies (runs during builds, surfaced to agent at session start).
 maintenance: |
