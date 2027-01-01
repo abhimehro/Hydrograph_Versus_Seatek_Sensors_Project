@@ -3,7 +3,7 @@ set -euo pipefail
 
 # The Linux blueprint uses this in initialize and maintenance. Maintenance is
 # shared with macOS, where this pinned Linux toolchain is not applicable.
-if [ "$(uname -s)" != "Linux" ]; then
+if [[ "$(uname -s)" != "Linux" ]]; then
   exit 0
 fi
 
@@ -30,8 +30,8 @@ NODE_DIR="$HOME/.local/${NODE_DIST}"
 NODE_INSTALL_COMPLETE="$NODE_DIR/.install-complete"
 
 node_cache_valid() {
-  [ -f "$NODE_INSTALL_COMPLETE" ] || return 1
-  [ "$("$NODE_DIR/bin/node" --version 2>/dev/null || true)" = "$NODE_VERSION" ] || return 1
+  [[ -f "$NODE_INSTALL_COMPLETE" ]] || return 1
+  [[ "$("$NODE_DIR/bin/node" --version 2>/dev/null || true)" = "$NODE_VERSION" ]] || return 1
   PATH="$NODE_DIR/bin:$PATH" "$NODE_DIR/bin/npm" --version >/dev/null 2>&1 || return 1
   PATH="$NODE_DIR/bin:$PATH" "$NODE_DIR/bin/npx" --version >/dev/null 2>&1 || return 1
 }
@@ -42,7 +42,7 @@ if ! node_cache_valid; then
   NODE_TMP="$(mktemp -d)"
   trap 'rm -rf "$NODE_TMP"' EXIT
   NODE_ARCHIVE="$NODE_TMP/${NODE_DIST}.tar.xz"
-  curl -fsSL "https://nodejs.org/dist/${NODE_VERSION}/${NODE_DIST}.tar.xz" -o "$NODE_ARCHIVE"
+  curl -fsSL --proto '=https' --proto-redir '=https' "https://nodejs.org/dist/${NODE_VERSION}/${NODE_DIST}.tar.xz" -o "$NODE_ARCHIVE"
   printf '%s  %s\n' "$NODE_SHA256" "$NODE_ARCHIVE" | sha256sum -c -
   tar -xJf "$NODE_ARCHIVE" -C "$NODE_DIR" --strip-components=1
 fi
@@ -53,7 +53,7 @@ ln -sf "$NODE_DIR/bin/npm" "$HOME/.local/bin/npm"
 ln -sf "$NODE_DIR/bin/npx" "$HOME/.local/bin/npx"
 export PATH="$HOME/.local/bin:$PATH"
 
-test "$("$HOME/.local/bin/node" --version)" = "$NODE_VERSION"
+[[ "$("$HOME/.local/bin/node" --version)" = "$NODE_VERSION" ]]
 "$HOME/.local/bin/npm" --version >/dev/null
 "$HOME/.local/bin/npx" --version >/dev/null
 touch "$NODE_INSTALL_COMPLETE"
