@@ -15,6 +15,8 @@ from ..utils.security import validate_file_size
 
 logger = logging.getLogger(__name__)
 
+_NON_MEASUREMENT_DTYPE_KINDS = frozenset("bMmc")
+
 
 class DataValidator:
     """Validates data files and structure."""
@@ -48,6 +50,61 @@ class DataValidator:
         # ⚡ Bolt Optimization: Replacing .values with .to_numpy() is the modern, recommended, and slightly safer/faster method for pandas data extraction.
         return {col: np.count_nonzero(pd.isna(df[col].to_numpy())) for col in columns}
 
+    @staticmethod
+    def _coerce_numeric_series(
+        series: pd.Series,
+    ) -> np.ndarray:
+        """Coerce numeric-like values, rejecting non-measurement dtypes."""
+        if series.dtype.kind in _NON_MEASUREMENT_DTYPE_KINDS:
+            return np.full(len(series), np.nan, dtype=np.float64)
+        if pd.api.types.is_object_dtype(series):
+            series = series.mask(
+                series.map(
+                    lambda v: isinstance(
+                        v, (bool, np.bool_, complex, np.complexfloating)
+                    )
+                )
+            )
+        return pd.to_numeric(series, errors="coerce").to_numpy(dtype=np.float64)
+
+    @staticmethod
+    def _record_offset(
+        offsets: dict[float, float],
+        conflicting_rms: set[float],
+        river_mile: float,
+        offset: float,
+    ) -> None:
+        """Record a valid offset unless it conflicts with an existing value."""
+        has_conflict = river_mile in conflicting_rms or (
+            river_mile in offsets and offsets[river_mile] != offset
+        )
+        if has_conflict:
+            conflicting_rms.add(river_mile)
+            offsets.pop(river_mile, None)
+        else:
+            offsets[river_mile] = offset
+
+    def _validate_offset_values(
+        self, summary_df: pd.DataFrame
+    ) -> tuple[list[Any], list[float], dict[float, float]]:
+        """Return invalid rows, conflicting river miles, and valid offsets."""
+        river_miles = self._coerce_numeric_series(summary_df["River_Mile"])
+        y_offsets = self._coerce_numeric_series(summary_df["Y_Offset"])
+
+        invalid = ~(np.isfinite(river_miles) & np.isfinite(y_offsets))
+        invalid_rows = summary_df.index[invalid].tolist()
+
+        offsets: dict[float, float] = {}
+        conflicting_rms: set[float] = set()
+        for river_mile, offset in zip(river_miles, y_offsets):
+            if not (np.isfinite(river_mile) and np.isfinite(offset)):
+                continue
+            self._record_offset(
+                offsets, conflicting_rms, float(river_mile), float(offset)
+            )
+
+        return invalid_rows, sorted(conflicting_rms), offsets
+
     def validate_summary_file(self) -> Optional[Dict[str, Any]]:
         """
         Validate summary data file.
@@ -68,40 +125,47 @@ class DataValidator:
             required_cols = {"River_Mile", "Y_Offset", "Num_Sensors"}
 
             # Optimization: load columns dynamically and validate headers in a single pass using stateless lambda
-            df = pd.read_excel(summary_file, usecols=lambda col: col in required_cols)
-            columns = list(df.columns)
+            summary_df = pd.read_excel(
+                summary_file,
+                usecols=lambda col: col in required_cols,
+                dtype={"River_Mile": object, "Y_Offset": object},
+            )
+            columns = list(summary_df.columns)
 
             missing = [col for col in required_cols if col not in columns]
             if missing:
                 logger.error(f"Missing required columns in summary data: {missing}")
                 return None
 
-            # Check data types
-            if not pd.api.types.is_numeric_dtype(df["River_Mile"]):
-                logger.warning("River_Mile column is not numeric")
-
-            if not pd.api.types.is_numeric_dtype(df["Y_Offset"]):
-                logger.warning("Y_Offset column is not numeric")
-
-            if not pd.api.types.is_numeric_dtype(df["Num_Sensors"]):
+            # River_Mile/Y_Offset are loaded as objects to preserve Excel booleans;
+            # _validate_offset_values performs their numeric validation.
+            if not pd.api.types.is_numeric_dtype(summary_df["Num_Sensors"]):
                 logger.warning("Num_Sensors column is not numeric")
 
             # Check for missing values
-            missing_values = self._calculate_missing_values(df, required_cols)
+            missing_values = self._calculate_missing_values(summary_df, required_cols)
             if any(missing_values.values()):
                 logger.warning(
                     f"Missing values detected in summary data: {missing_values}"
                 )
 
+            invalid_offset_rows, conflicting_offset_rms, offsets = (
+                self._validate_offset_values(summary_df)
+            )
+
             return {
                 "file": summary_file.name,
-                "columns": list(df.columns),
-                "rows": len(df),
+                "columns": list(summary_df.columns),
+                "rows": len(summary_df),
                 "required_columns_present": len(missing) == 0,
-                "river_miles": df["River_Mile"]
+                "river_miles": summary_df["River_Mile"]
                 .to_numpy()
                 .tolist(),  # ⚡ Bolt Optimization: Faster Series to list conversion
                 "missing_values": missing_values,  # ⚡ Bolt Optimization: Avoid Series.to_dict() overhead
+                "offsets_valid": not invalid_offset_rows and not conflicting_offset_rms,
+                "invalid_offset_rows": invalid_offset_rows,
+                "conflicting_offset_rms": conflicting_offset_rms,
+                "offset_river_miles": sorted(offsets),
             }
 
         except Exception as e:
@@ -246,6 +310,7 @@ class DataValidator:
         return {
             "file": file_path.name,
             "river_mile": river_mile,
+            "river_mile_valid": river_mile is not None,
             "columns": columns,
             "rows": len(df),
             "required_columns_present": len(missing) == 0,
@@ -303,7 +368,11 @@ class DataValidator:
         Returns:
             True if required columns are present and no error was recorded.
         """
-        return "error" not in entry and entry.get("required_columns_present") is True
+        return (
+            "error" not in entry
+            and entry.get("required_columns_present") is True
+            and entry.get("river_mile_valid", True) is True
+        )
 
     def _compute_overall_valid(self, results: Dict[str, Any]) -> bool:
         """
@@ -320,11 +389,16 @@ class DataValidator:
         hydro_sheets = (hydro or {}).get("sheets", [])
         checks = (
             summary is not None,
+            summary is not None and summary.get("offsets_valid") is True,
             hydro is not None,
             bool(processed),
             all(map(self._entry_is_valid, hydro_sheets)),
             all(map(self._entry_is_valid, processed)),
-            bool(consistency and consistency["all_summary_rms_processed"]),
+            bool(
+                consistency
+                and consistency["all_summary_rms_processed"]
+                and consistency["all_processed_rms_have_summary_offsets"]
+            ),
         )
         return all(checks)
 
@@ -345,10 +419,15 @@ class DataValidator:
         river_mile_consistency = None
 
         if summary_validation and processed_validation:
-            # Extract river miles from summary and processed files
-            summary_rms = set(summary_validation.get("river_miles", []))
+            # Extract river miles from summary and processed files. Normalize summary
+            # values the same way as offset validation so numeric strings match the
+            # float river miles parsed from processed filenames.
+            summary_rm_values = self._coerce_numeric_series(
+                pd.Series(summary_validation.get("river_miles", []))
+            )
+            summary_rms = {float(rm) for rm in summary_rm_values if np.isfinite(rm)}
             processed_rms = {
-                r.get("river_mile")
+                float(r["river_mile"])
                 for r in processed_validation
                 if r.get("river_mile") is not None
             }
@@ -357,10 +436,27 @@ class DataValidator:
             missing_rms = summary_rms - processed_rms
             extra_rms = processed_rms - summary_rms
 
+            summary_offset_rms = {
+                float(rm) for rm in summary_validation.get("offset_river_miles", [])
+            }
+            processed_rms_missing_offsets = processed_rms - summary_offset_rms
+            invalid_processed_files = sorted(
+                str(r.get("file"))
+                for r in processed_validation
+                if r.get("river_mile_valid") is False
+            )
+
             river_mile_consistency = {
                 "all_summary_rms_processed": len(missing_rms) == 0,
+                "all_processed_rms_have_summary_offsets": (
+                    not processed_rms_missing_offsets and not invalid_processed_files
+                ),
                 "missing_processed_rms": list(missing_rms),
                 "extra_processed_rms": list(extra_rms),
+                "processed_rms_missing_summary_offsets": sorted(
+                    processed_rms_missing_offsets
+                ),
+                "invalid_processed_files": invalid_processed_files,
             }
 
         results: Dict[str, Any] = {

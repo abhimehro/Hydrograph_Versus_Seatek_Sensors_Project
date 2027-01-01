@@ -1,0 +1,8 @@
+---
+# Prospector runs Bandit rules that treat every pytest `assert` as a security
+# issue. Keep Prospector focused on production code; tests remain covered by
+# Pylint, Ruff, Lizard, flake8, mypy, and pytest.
+engines:
+  prospector:
+    exclude_paths:
+      - "tests/**"
