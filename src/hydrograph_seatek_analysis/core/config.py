@@ -82,14 +82,16 @@ class Config:
         chart_dict = config_dict.pop("chart_settings", {})
         chart_settings = ChartSettings(**chart_dict) if chart_dict else ChartSettings()
 
-        # Create base_dir if present
+        # Only an omitted base_dir uses the field default_factory, which reads
+        # HYDROGRAPH_BASE_DIR. Supplied empty values keep the previous cwd fallback.
+        has_base_dir = "base_dir" in config_dict
         base_dir = config_dict.pop("base_dir", None)
+        kwargs: dict[str, Any] = {
+            "navd88_constants": navd_constants,
+            "chart_settings": chart_settings,
+        }
         if base_dir:
-            base_dir = Path(base_dir)
-
-        # Create Config instance
-        return cls(
-            base_dir=base_dir or Path.cwd(),
-            navd88_constants=navd_constants,
-            chart_settings=chart_settings,
-        )
+            kwargs["base_dir"] = Path(base_dir)
+        elif has_base_dir:
+            kwargs["base_dir"] = Path.cwd()
+        return cls(**kwargs)

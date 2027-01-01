@@ -1,7 +1,10 @@
 """Tests for the configuration module."""
 
+import os
 import tempfile
+import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from src.hydrograph_seatek_analysis.core.config import (
     ChartSettings,
@@ -91,3 +94,43 @@ def test_config_from_dict():
     assert config.chart_settings.figure_size == (10, 6)
     assert config.chart_settings.font_family == "Times"
     assert config.chart_settings.font_size == 12
+
+
+class TestConfigBaseDir(unittest.TestCase):
+    """Test base directory resolution for dictionary-built configurations."""
+
+    def test_from_dict_default_base_env(self):
+        """An omitted base_dir follows HYDROGRAPH_BASE_DIR."""
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            with patch.dict(os.environ, {"HYDROGRAPH_BASE_DIR": str(tmp_path)}):
+                config = Config.from_dict({})
+
+            self.assertEqual(config.base_dir, tmp_path)
+            self.assertEqual(config.processed_dir, tmp_path / "data" / "processed")
+
+    def test_from_dict_explicit_base(self):
+        """An explicit base_dir takes precedence over HYDROGRAPH_BASE_DIR."""
+        with tempfile.TemporaryDirectory() as tmp:
+            env_path = Path(tmp) / "env"
+            explicit = Path(tmp) / "explicit"
+            with patch.dict(os.environ, {"HYDROGRAPH_BASE_DIR": str(env_path)}):
+                config = Config.from_dict({"base_dir": str(explicit)})
+
+            self.assertEqual(config.base_dir, explicit)
+            self.assertEqual(config.processed_dir, explicit / "data" / "processed")
+
+    def test_from_dict_empty_base_cwd(self):
+        """A supplied empty base_dir retains the working-directory fallback."""
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            env_path = tmp_path / "env"
+            cwd = tmp_path / "cwd"
+            cwd.mkdir()
+            for value in ("", None):
+                with self.subTest(value=value):
+                    env = {"HYDROGRAPH_BASE_DIR": str(env_path)}
+                    with patch.dict(os.environ, env):
+                        with patch.object(Path, "cwd", return_value=cwd):
+                            config = Config.from_dict({"base_dir": value})
+                    self.assertEqual(config.base_dir, cwd)
