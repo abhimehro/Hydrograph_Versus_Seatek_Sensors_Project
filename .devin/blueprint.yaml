@@ -1,12 +1,20 @@
 # https://docs.devin.ai/onboard-devin/environment-yaml
 # One-time setup (e.g., install system tools, global CLIs).
-initialize: |
-  python3 -m ensurepip --upgrade
-  PIP_USER_FLAG=$(python3 -c 'import sys; print("" if sys.prefix != sys.base_prefix else "--user")')
-  python3 -m pip install ${PIP_USER_FLAG:+"$PIP_USER_FLAG"} --upgrade pip setuptools wheel
+initialize:
+  - run: |
+      python3 -m ensurepip --upgrade
+      PIP_USER_FLAG=$(python3 -c 'import sys; print("" if sys.prefix != sys.base_prefix else "--user")')
+      python3 -m pip install ${PIP_USER_FLAG:+"$PIP_USER_FLAG"} --upgrade pip setuptools wheel
+  # GitNexus requires Node ^22.18.0 or >=24.11.0. Install the pinned
+  # checksum-verified Linux binary and make it authoritative on PATH.
+  - run: bash .devin/scripts/install-node.sh
 
 # Install project dependencies (runs during builds, surfaced to agent at session start).
 maintenance: |
+  set -euo pipefail
+  # Differential builds skip initialize and reset ENVRC. This idempotent script
+  # validates or reinstalls pinned Node, refreshes its symlinks, and restores PATH.
+  bash .devin/scripts/install-node.sh
   # --user is rejected inside a virtualenv (e.g. ~/.venv-pc on macOS).
   PIP_USER_FLAG=$(python3 -c 'import sys; print("" if sys.prefix != sys.base_prefix else "--user")')
   python3 -m pip install ${PIP_USER_FLAG:+"$PIP_USER_FLAG"} -r requirements-ci.txt
