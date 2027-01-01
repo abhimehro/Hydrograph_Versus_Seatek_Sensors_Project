@@ -1,20 +1,15 @@
 # https://docs.devin.ai/onboard-devin/environment-yaml
 # One-time setup (e.g., install system tools, global CLIs).
-initialize: |
-  python3 -m ensurepip --upgrade
-  PIP_USER_FLAG=$(python3 -c 'import sys; print("" if sys.prefix != sys.base_prefix else "--user")')
-  python3 -m pip install ${PIP_USER_FLAG:+"$PIP_USER_FLAG"} --upgrade pip setuptools wheel
-  # Node.js for GitNexus code-intelligence commands. Install the pinned
-  # Linux binary under the user directory because these images do not ship
-  # node/npm and snapshot builds run without sudo.
-  if ! command -v node >/dev/null 2>&1; then
-    NODE_DIR="$HOME/.local/node-v22.12.0"
-    mkdir -p "$NODE_DIR" "$HOME/.local/bin"
-    curl -fsSL https://nodejs.org/dist/v22.12.0/node-v22.12.0-linux-x64.tar.xz | tar -xJ -C "$NODE_DIR" --strip-components=1
-    ln -sf "$NODE_DIR/bin/node" "$HOME/.local/bin/node"
-    ln -sf "$NODE_DIR/bin/npm" "$HOME/.local/bin/npm"
-    ln -sf "$NODE_DIR/bin/npx" "$HOME/.local/bin/npx"
-  fi
+initialize:
+  - run: |
+      python3 -m ensurepip --upgrade
+      PIP_USER_FLAG=$(python3 -c 'import sys; print("" if sys.prefix != sys.base_prefix else "--user")')
+      python3 -m pip install ${PIP_USER_FLAG:+"$PIP_USER_FLAG"} --upgrade pip setuptools wheel
+  # GitNexus requires Node ^22.18.0 or >=24.11.0. setup-node handles the
+  # platform-specific download and persists node/npm/npx on PATH.
+  - uses: github.com/actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+    with:
+      node-version: "22.18.0"
 
 # Install project dependencies (runs during builds, surfaced to agent at session start).
 maintenance: |
